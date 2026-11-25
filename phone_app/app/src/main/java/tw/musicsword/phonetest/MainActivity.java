@@ -102,26 +102,32 @@ public class MainActivity extends Activity implements SensorEventListener, Sword
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
+    protected void onStart() {
+        // 用 onStart／onStop 而不是 onResume／onPause：拉下控制中心、跳出對話框時 App 仍在畫面上，要繼續送
+        super.onStart();
         startNetwork();
         if (sensing) registerSensors();
         // 除錯用：adb shell am start -n tw.musicsword.phonetest/.MainActivity --ez autotest true
-        if (getIntent().getBooleanExtra("autotest", false)) {
-            getIntent().removeExtra("autotest");
-            main.postDelayed(this::toggleAuto, 500);
-        }
+        maybeAutoTest(getIntent());
     }
 
     @Override
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        maybeAutoTest(intent);
+    }
+
+    private void maybeAutoTest(android.content.Intent intent) {
+        if (intent.getBooleanExtra("autotest", false)) {
+            intent.removeExtra("autotest");
+            main.postDelayed(() -> { if (autoThread == null || !autoThread.isAlive()) toggleAuto(); }, 500);
+        }
     }
 
     @Override
-    protected void onPause() {
-        super.onPause();
+    protected void onStop() {
+        super.onStop();
         engine.abortAutoTest();
         engine.panic();
         unregisterSensors();

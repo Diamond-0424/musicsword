@@ -5,3 +5,5 @@ local.properties
 *.iml
 .kotlin/
 __pycache__/
+td/td_status.txt
+td/td_live.txt

@@ -124,6 +124,10 @@ def osc_parse(d: bytes):
             args.append(struct.unpack(">i", d[i:i + 4])[0]); i += 4
         elif t == "f":
             args.append(struct.unpack(">f", d[i:i + 4])[0]); i += 4
+        elif t == "h":
+            args.append(struct.unpack(">q", d[i:i + 8])[0]); i += 8
+        elif t == "d":
+            args.append(struct.unpack(">d", d[i:i + 8])[0]); i += 8
         elif t == "s":
             s, i = _read_str(d, i); args.append(s)
     yield addr, args

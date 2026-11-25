@@ -185,6 +185,8 @@ final class SwordEngine {
             sink.send(Osc.msg("/sword/angle", elev, roll), false);
             sink.send(Osc.msg("/sword/gyro", g[0], g[1], g[2]), false);
             sink.send(Osc.msg("/sword/acc", a[0], a[1], a[2]), false);
+            // 按鈕狀態每格都送：UDP 偶爾掉包，只在變化時送一次的話，掉了「放開」就會被當成長按
+            sink.send(Osc.msg("/sword/btn", pressed ? 1 : 0), false);
         }
 
         detect(now, elev, g, l);

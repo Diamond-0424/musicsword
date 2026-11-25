@@ -27,6 +27,28 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 2. App「連線」區填筆電 IP。
 3. 第一次執行時，Windows 防火牆跳出來要按「允許」。
 
+## TouchDesigner 專案（已經接好）
+
+直接開 `td/musicsword_phone_test.toe`。開啟時 bootstrap 會執行 `td/td_build.py`，自動建好整個網路：
+
+| 節點 | 作用 |
+|---|---|
+| `oscin_dat`（OSC In DAT，:9000） | 收劍柄／手機的每一則 OSC，交給 `logic_src` 的 `onReceiveOSC` |
+| `logic_src`（Text DAT） | 同步讀 `td/td_logic.py`，**改檔存檔就自動重新載入**；劈／揮／刺／停／按鈕的判斷都在這裡 |
+| `logic`（Execute DAT） | 每一格呼叫 `logic_src` 的 `onFrameStart` |
+| `sword_vals` → `trail1` | 仰角、角速度、加速度、揮速、CC11 最近 5 秒的曲線 |
+| `oscout_led`（→ 手機 :9001） | 回傳 `/led/flash`、`/led/hue`、`/led/level`、`/led/thrust` |
+| `oscout_bridge`（→ 127.0.0.1:9002） | MIDI 包成 OSC 給 `midi_bridge.py`（`td_logic.py` 的 `MIDI_ROUTE = 'bridge'`） |
+| `midiout1` | 裝好 loopMIDI、在 MIDI Device Mapper 指到 Sword 後，把 `MIDI_ROUTE` 改成 `'midiout'` 就改走這裡 |
+
+手機 IP 在 `td/td_build.py` 的 `PHONE_IP`。TD 會把即時狀態寫到 `td/td_live.txt`（收到幾則 OSC、送出幾則 MIDI、最近的動作、錯誤）。
+`.toe` 本身只有 bootstrap，要重新產生：`py td\make_toe.py`。
+
+**為什麼用 OSC In DAT 而不是 CHOP**：OSC In CHOP 每一格只留最後一個值。Wi‑Fi 常把封包一批一批送到，只有 30 ms 的「劈」尖峰會被同一批後面的封包蓋掉（實測只抓到約一半）。DAT 的 callback 每則都會進來，就不會漏。
+
+**實測結果**（自動巡檢連跑 3 次，手機 → 熱點 → TD → midi_bridge）：揮、停、刺、短按、長按全部正確；劈 84／87（97%），漏掉的是 Wi‑Fi 一次掉了整個尖峰的封包。
+給真劍柄的建議：`/sword/btn` 要像其他感測器一樣持續送（只在變化時送一次，掉一包「放開」就會變成長按）；如果展場 Wi‑Fi 掉包更嚴重，就照提案說的把「劈」改在 ESP32 上判斷，再送事件。
+
 ## 模式 A：測 TouchDesigner → Surge XT（跟真劍柄一樣）
 
 勾「感測器 OSC → TouchDesigner」，不勾「直連」。TouchDesigner 的 OSC In CHOP 設 Port 9000，會收到：
@@ -36,9 +58,9 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 | `/sword/angle` | pitch（仰角）roll（側傾） | 度 |
 | `/sword/gyro` | x y z | rad/s |
 | `/sword/acc` | x y z（含重力，靜止時長度 ≈ 1） | g |
-| `/sword/btn` | 1 按下／0 放開 | — |
+| `/sword/btn` | 1 按下／0 放開（每格都送，防掉包） | — |
 
-劍柄座標：**x＝劍身方向（手機頂端）**，y＝手機右側，z＝螢幕背面。每秒 100 次。
+劍柄座標：**x＝劍身方向（手機頂端）**，y＝手機右側，z＝螢幕背面。每秒 100 次（4 個地址，約 400 則／秒）。
 手動按鈕和自動巡檢也會產生對應的虛擬訊號（加速度尖峰、角速度），所以不揮手機也能測 TD 的判斷。
 
 燈光回傳：`oscout_led` 的 Network Address 填**手機 IP**，Port 9001。App 狀態列會顯示「燈光來源：TouchDesigner 回傳 ✓」。
