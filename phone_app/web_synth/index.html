@@ -30,6 +30,17 @@
   #log { font:12px/1.5 Consolas,monospace; color:var(--dim); white-space:pre; height:260px; overflow:hidden; }
   .kv { display:grid; grid-template-columns:110px 1fr; font-size:12px; gap:2px 8px; margin-bottom:8px; }
   .kv span:nth-child(odd) { color:var(--dim); }
+  #p-chord { grid-column:1 / -1; }
+  .chordbig { display:flex; gap:40px; align-items:flex-end; margin:6px 0 10px; }
+  .chordbig small { display:block; color:var(--dim); font-size:12px; }
+  .chordbig b { font-size:64px; line-height:1; }
+  .chordbig .next b { font-size:36px; color:var(--dim); }
+  .chordbig .roman { font-size:20px; color:var(--acc); margin-left:8px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+  .chips span { padding:3px 10px; border:1px solid var(--line); border-radius:12px; color:var(--dim); }
+  .chips span.on { border-color:var(--acc); color:var(--text); background:#1d3550; }
+  button.on { background:var(--acc); color:#08121c; border-color:var(--acc); }
+  #progSel select { margin:2px 4px 2px 0; }
 </style>
 </head>
 <body>
@@ -53,13 +64,26 @@
   <button id="panic">全部停止</button>
 </section>
 <main>
+  <div class="panel" id="p-chord">
+    <h2>和弦</h2>
+    <div class="chordbig">
+      <div><small>目前和弦</small><b id="chNow">—</b><span class="roman" id="chRoman"></span></div>
+      <div class="next" id="chNextBox"><small>下一個（短按換）</small><b id="chNext">—</b></div>
+      <div><small>調</small><b id="chKey" style="font-size:28px">—</b></div>
+      <div><small>旋律（揮）</small><b id="chMel" style="font-size:28px">—</b></div>
+    </div>
+    <div class="row chk"><label>模式</label><span><button id="mPublic">路人模式</button> <button id="mPerform">表演模式</button> <span id="tdLink" class="hint"></span></span></div>
+    <div id="progBox" class="row chk"><label>路人模式的和弦進行</label><span id="progSel"></span></div>
+    <div id="progChips" class="chips"></div>
+    <div id="slotBox"><span class="hint">表演模式：手腕由左轉到右</span><div id="slotChips" class="chips"></div></div>
+  </div>
   <div class="panel" id="p-strike">
-    <h2>劈／刺（MIDI 聲道 1）</h2>
-    <p class="hint">短音，力道＝劈的力量。TD 會在 120 ms 後送 Note Off，所以「不理 Note Off」打勾才能讓尾音響完。FM 倍率不是整數時會更像金屬。</p>
+    <h2>劈＝和弦（聲道 1）、刺＝旋律短音（聲道 3）</h2>
+    <p class="hint">劈一次會收到 4 個音（低音＋三和弦），依「刷弦間隔」由低到高錯開，0 就是同時響。TD 會在 120 ms 後送 Note Off，所以「不理 Note Off」打勾才能讓尾音響完。FM 倍率不是整數時會更像金屬。</p>
     <div class="params"></div>
   </div>
   <div class="panel" id="p-bow">
-    <h2>揮（MIDI 聲道 2）</h2>
+    <h2>揮＝旋律長音（聲道 2）</h2>
     <p class="hint">持續音。CC11 跟著揮速調整音量，CC1 調整亮度；換格時用滑音。「氣聲」是一層跟著音高走的噪音，調高會像風聲。</p>
     <div class="params"></div>
   </div>
@@ -100,6 +124,8 @@ const SCHEMA = {
     sustain:   { l:'延持', min:0, max:1, step:0.01, d:0 },
     release:   { l:'釋放（秒）', min:0.01, max:4, step:0.01, d:0.5 },
     oneshot:   { t:'chk', l:'不理 Note Off', d:true },
+    strum:     { l:'刷弦間隔（毫秒）', min:0, max:80, step:1, d:15 },
+    cutPrev:   { t:'chk', l:'新和弦切掉舊的', d:true },
     velSens:   { l:'力道敏感度', min:0, max:1, step:0.01, d:0.8 },
     gain:      { l:'音量', min:0, max:1.5, step:0.01, d:0.7 },
   },
@@ -219,6 +245,11 @@ BUILTIN['金屬劍鳴'].desc = '劈像金屬撞擊、帶長長的鳴響；揮是
 BUILTIN['弓弦'].desc = '揮像拉小提琴，劈像撥弦';
 BUILTIN['玻璃'].desc = '劈像敲玻璃杯，揮是乾淨的長音，帶迴聲';
 BUILTIN['風聲'].desc = '揮幾乎全是氣聲，像揮劍劃破空氣；劈帶沙沙聲';
+// 刷弦間隔（毫秒）與「新和弦切掉舊的」：撥弦類會切、鐘與合唱類讓它繼續響（spec.md 第 3 節）
+for (const [n, ms, cut] of [['金屬劍鳴', 12, true], ['弓弦', 20, true], ['玻璃', 6, false], ['風聲', 25, true],
+    ['古箏撥弦', 25, true], ['寺廟鐘', 0, false], ['能量劍', 8, true], ['戰鼓', 0, true], ['合成主奏', 0, true],
+    ['長笛', 10, true], ['水晶水滴', 30, false], ['電流', 5, true], ['幽靈合唱', 40, false], ['低音提琴', 22, true]])
+  Object.assign(BUILTIN[n].strike, { strum: ms, cutPrev: cut });
 
 const LS_CUR = 'musicsword.synth.current', LS_USER = 'musicsword.synth.user';
 
@@ -323,7 +354,7 @@ function startAudio() {
   fx.pre.connect(fx.delay); fx.delay.connect(fx.dFb).connect(fx.delay); fx.delay.connect(fx.dG).connect(fx.master);
   bus.strike = ac.createGain(); bus.bow = ac.createGain();
   bus.strike.connect(fx.pre); bus.bow.connect(fx.pre);
-  for (const ch of [1, 2]) { bend[ch] = ac.createConstantSource(); bend[ch].offset.value = 0; bend[ch].start(); }
+  for (const ch of [1, 2, 3]) { bend[ch] = ac.createConstantSource(); bend[ch].offset.value = 0; bend[ch].start(); }
   lfo = ac.createOscillator(); lfo.start();
   for (const k in SCHEMA.master) applyMaster(k);
 }
@@ -345,9 +376,9 @@ function makeReverb() {
 }
 
 // 劈／刺：每個 Note On 一個聲部
-function strikeOn(note, vel) {
-  const p = P.strike, t = ac.currentTime, f = mtof(note + 12 * p.octave);
-  const amp = p.gain * ((1 - p.velSens) + p.velSens * vel / 127) * 0.5;
+function strikeOn(note, vel, ch = 1, t0 = 0) {
+  const p = P.strike, t = Math.max(ac.currentTime, t0), f = mtof(note + 12 * p.octave);
+  const amp = p.gain * ((1 - p.velSens) + p.velSens * vel / 127) * (ch === 1 ? 0.3 : 0.5);   // 和弦 4 個音一起響，單音調小
   const out = ac.createGain(); out.gain.value = 0;
   const filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.Q.value = p.q;
   filt.frequency.setValueAtTime(Math.min(18000, p.cutoff * Math.pow(2, p.envAmt * vel / 127)), t);
@@ -358,7 +389,7 @@ function strikeOn(note, vel) {
   const mod = ac.createOscillator(); mod.frequency.value = f * p.fmRatio;
   const mg = ac.createGain(); mg.gain.setValueAtTime(f * p.fmIndex, t); mg.gain.setTargetAtTime(0, t, p.fmDecay / 3);
   mod.connect(mg).connect(car.frequency);
-  bend[1].connect(car.detune); bend[1].connect(mod.detune);
+  bend[ch].connect(car.detune); bend[ch].connect(mod.detune);
   car.connect(filt);
   const srcs = [car, mod];
   if (p.noise > 0) {
@@ -370,8 +401,8 @@ function strikeOn(note, vel) {
   out.gain.linearRampToValueAtTime(amp, t + p.attack);
   out.gain.setTargetAtTime(amp * p.sustain, t + p.attack, p.decay / 4);
   car.start(t); mod.start(t);
-  const v = { note, out, srcs, car, mod, released: false };
-  car.onended = () => { try { bend[1].disconnect(car.detune); bend[1].disconnect(mod.detune); } catch (e) {} out.disconnect(); const i = strikeVoices.indexOf(v); if (i >= 0) strikeVoices.splice(i, 1); };
+  const v = { note, ch, out, srcs, car, mod, released: false };
+  car.onended = () => { try { bend[ch].disconnect(car.detune); bend[ch].disconnect(mod.detune); } catch (e) {} out.disconnect(); const i = strikeVoices.indexOf(v); if (i >= 0) strikeVoices.splice(i, 1); };
   strikeVoices.push(v);
   if (p.oneshot) strikeRelease(v, t + p.attack + p.decay);
   if (strikeVoices.length > 24) strikeRelease(strikeVoices[0], t, 0.02, true);
@@ -443,12 +474,12 @@ function applyBowLive() {
 }
 
 function allOff(ch) {
-  if (ch === 1) for (const v of strikeVoices) strikeRelease(v, ac.currentTime, 0.05, true);
+  if (ch === 1 || ch === 3) for (const v of strikeVoices) if (v.ch === ch) strikeRelease(v, ac.currentTime, 0.05, true);
   if (ch === 2) bowRelease(bowV, 0.08);
 }
 
 // ------------------------------------------------------------ MIDI
-let midiCount = 0;
+let midiCount = 0, lastChordOn = -1e9, chordIdx = 0;
 const logLines = [];
 function log(s) {
   const d = new Date(), ts = d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
@@ -467,9 +498,19 @@ function onMidi(data) {
   if (type === 0xE0) { const b = (d2 << 7) | d1; document.getElementById('mBend').style.width = (Math.abs(b - 8192) / 8192 * 100) + '%'; }
   if (!ac) return;
   const t = ac.currentTime;
-  if (ch === 1) {
-    if (isOn) strikeOn(d1, d2);
-    else if (isOff && !P.strike.oneshot) for (const v of strikeVoices) if (v.note === d1) strikeRelease(v, t);
+  if (ch === 1) {          // 劈＝和弦：TD 一次送 4 個 Note On（由低到高），幾毫秒內到的算同一刷
+    if (isOn) {
+      const now = performance.now();
+      if (now - lastChordOn > 8) {
+        chordIdx = 0;
+        if (P.strike.cutPrev) for (const v of strikeVoices) if (v.ch === 1) strikeRelease(v, t, 0.06, true);
+      } else chordIdx++;
+      lastChordOn = now;
+      strikeOn(d1, d2, 1, t + chordIdx * P.strike.strum / 1000);
+    } else if (isOff && !P.strike.oneshot) for (const v of strikeVoices) if (v.ch === 1 && v.note === d1) strikeRelease(v, t);
+  } else if (ch === 3) {   // 刺＝旋律短音
+    if (isOn) strikeOn(d1, d2, 3);
+    else if (isOff && !P.strike.oneshot) for (const v of strikeVoices) if (v.ch === 3 && v.note === d1) strikeRelease(v, t);
   } else if (ch === 2) {
     if (isOn) bowOn(d1);
     else if (isOff && bowV && bowV.note === d1) bowRelease(bowV);
@@ -509,15 +550,19 @@ function updateStatus() {
 
 // ------------------------------------------------------------ 試聽
 const fake = (...d) => onMidi(d);
-function testStrike() { fake(0x90, 72, 100); setTimeout(() => fake(0x80, 72, 0), 120); }
+function testStrike() {
+  const notes = (tdState && tdState.chordNotes) || [36, 48, 52, 55];   // 沒接 TD 時用 C 和弦
+  for (const n of notes) fake(0x90, n, 100);
+  setTimeout(() => { for (const n of notes) fake(0x80, n, 0); }, 120);
+}
 function testThrust() {
-  fake(0x90, 72, 100); const t0 = performance.now();
+  fake(0x92, 72, 100); const t0 = performance.now();
   const iv = setInterval(() => {
     const t = performance.now() - t0, v = t < 120 ? t / 120 : t < 520 ? 1 - (t - 120) / 400 : 0;
-    const b = 8192 + Math.round(v * 8191); fake(0xE0, b & 127, b >> 7);
-    if (t >= 520) { clearInterval(iv); fake(0xE0, 0, 64); }
+    const b = 8192 + Math.round(v * 8191); fake(0xE2, b & 127, b >> 7);
+    if (t >= 520) { clearInterval(iv); fake(0xE2, 0, 64); }
   }, 15);
-  setTimeout(() => fake(0x80, 72, 0), 600);
+  setTimeout(() => fake(0x82, 72, 0), 600);
 }
 let bowTest = null;
 function bowDown() {
@@ -535,6 +580,59 @@ function bowUp() {
     if (k >= 1) { clearInterval(iv); fake(0x81, 72, 0); }
   }, 20);
 }
+
+// ------------------------------------------------------------ 和弦面板（經 midi_bridge 的 http://127.0.0.1:9003 跟 TD 溝通）
+const BRIDGE = 'http://127.0.0.1:9003', LS_CFG = 'musicsword.synth.cfg';
+let tdState = null, tdCfg = Object.assign({ mode: 'public', prog: [0, 4, 5, 3] }, JSON.parse(localStorage.getItem(LS_CFG) || '{}'));
+let lastCfgSend = 0, progLabelsKey = null;
+const $ = id => document.getElementById(id);
+function sendCfg() {
+  lastCfgSend = performance.now();
+  localStorage.setItem(LS_CFG, JSON.stringify(tdCfg));
+  fetch(`${BRIDGE}/cfg?mode=${tdCfg.mode}&prog=${tdCfg.prog.join(',')}`).catch(() => {});
+}
+function buildProgSel(labels) {
+  const box = $('progSel'); box.innerHTML = '';
+  for (let i = 0; i < 8; i++) {
+    const sel = document.createElement('select');
+    sel.add(new Option(i < 2 ? '—' : '（不用）', ''));
+    labels.forEach(([name, rom], d) => sel.add(new Option(`${name}（${rom}）`, d)));
+    sel.value = i < tdCfg.prog.length ? tdCfg.prog[i] : '';
+    sel.onchange = () => {
+      const p = [...box.querySelectorAll('select')].map(s => s.value).filter(v => v !== '').map(Number);
+      if (p.length >= 2) { tdCfg.prog = p; sendCfg(); }
+    };
+    box.append(sel);
+  }
+}
+function setMode(m) { tdCfg.mode = m; sendCfg(); renderMode(); }
+function renderMode() {
+  $('mPublic').classList.toggle('on', tdCfg.mode === 'public');
+  $('mPerform').classList.toggle('on', tdCfg.mode === 'perform');
+  $('progBox').style.display = $('progChips').style.display = $('chNextBox').style.display = tdCfg.mode === 'public' ? '' : 'none';
+  $('slotBox').style.display = tdCfg.mode === 'perform' ? '' : 'none';
+}
+const chips = (el, names, on) => { el.innerHTML = names.map((n, i) => `<span class="${i === on ? 'on' : ''}">${n}</span>`).join(''); };
+async function pollTd() {
+  try {
+    const r = await (await fetch(BRIDGE + '/state', { cache: 'no-store' })).json();
+    if (!r.state || r.age < 0 || r.age > 2000) { $('tdLink').textContent = 'bridge 有開，但 TD 沒有回報（TD 有開嗎？視窗是不是最小化了？）'; return; }
+    tdState = r.state; const s = tdState;
+    $('tdLink').textContent = '';
+    $('chNow').textContent = s.chord; $('chRoman').textContent = s.roman;
+    $('chNext').textContent = s.next || '—'; $('chKey').textContent = s.keys[s.key]; $('chMel').textContent = s.melody;
+    chips($('progChips'), s.progNames, s.pi);
+    chips($('slotChips'), s.slots, s.slot);
+    if (progLabelsKey !== s.key) { progLabelsKey = s.key; buildProgSel(s.diatonic); }
+    if ((s.mode !== tdCfg.mode || s.prog.join() !== tdCfg.prog.join()) && performance.now() - lastCfgSend > 1000) sendCfg();   // TD 重新載入後補送
+  } catch (e) {
+    $('tdLink').textContent = '連不到 midi_bridge（127.0.0.1:9003）：bridge 有開嗎？';
+  }
+}
+$('mPublic').onclick = () => setMode('public');
+$('mPerform').onclick = () => setMode('perform');
+renderMode(); buildProgSel([['I','I'],['ii','ii'],['iii','iii'],['IV','IV'],['V','V'],['vi','vi'],['vii°','vii°']]);
+setInterval(pollTd, 100);
 
 // ------------------------------------------------------------ 啟動
 buildUI(); syncUI(); refreshPresetList();

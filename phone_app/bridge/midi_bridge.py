@@ -4,7 +4,13 @@
 手機 App 勾「直連 Surge XT」時，會把 MIDI 包成 OSC 送來：
     /midi  <status> <data1> <data2>     （三個 int）
     /ping                                 → 回覆 /pong <MIDI 埠名稱> 到手機的 :9001
+    /state <json>                         ← TouchDesigner 每 100 ms 送一次目前的模式與和弦
 本程式把 /midi 原封不動送進 loopMIDI 的虛擬埠（預設名稱含 "Sword"），Surge XT 從那裡收。
+
+另外在 http://127.0.0.1:9003 開一個只給本機用的 HTTP 介面，讓音色實驗室網頁和 TD 溝通
+（瀏覽器不能送 UDP）：
+    GET /state                         → {"age": 距離 TD 上次回報幾毫秒, "state": TD 送來的 json}
+    GET /cfg?mode=public&prog=0,4,5,3  → 轉成 OSC /cfg <名稱> <值> 送到 TD 的 :9000
 
 用法：
     py bridge\\midi_bridge.py              # 預設埠名 Sword、UDP 9002
@@ -15,11 +21,15 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import json
 import socket
 import struct
 import sys
+import threading
 import time
 from ctypes import wintypes
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 PHONE_LED_PORT = 9001
 
@@ -146,11 +156,51 @@ def describe(status: int, d1: int, d2: int) -> str:
     return f"{status:02X} {d1} {d2}"
 
 
+# ---------------------------------------------------------------- 網頁 ↔ TD
+STATE = {"json": "", "t": 0.0}
+
+
+def start_http(port: int, td_port: int) -> None:
+    to_td = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            u = urlparse(self.path)
+            if u.path == "/state":
+                age = int((time.monotonic() - STATE["t"]) * 1000) if STATE["t"] else -1
+                body = '{"age":%d,"state":%s}' % (age, STATE["json"] or "null")
+            elif u.path == "/cfg":
+                q = parse_qs(u.query)
+                for k in ("mode", "prog", "key"):
+                    if k in q:
+                        to_td.sendto(osc_message("/cfg", k, q[k][0]), ("127.0.0.1", td_port))
+                body = json.dumps({"ok": True})
+            else:
+                self.send_error(404)
+                return
+            data = body.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *a) -> None:  # 不要每個請求都印
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+
 # ---------------------------------------------------------------- main
 def main() -> None:
     ap = argparse.ArgumentParser(description="手機測試劍柄 → loopMIDI → Surge XT")
     ap.add_argument("--port-name", default="Sword", help="MIDI 輸出埠名稱（部分比對），預設 Sword")
     ap.add_argument("--udp", type=int, default=9002, help="接收手機 /midi 的 UDP 埠，預設 9002")
+    ap.add_argument("--http", type=int, default=9003, help="給網頁用的本機 HTTP 埠，預設 9003")
+    ap.add_argument("--td-port", type=int, default=9000, help="TouchDesigner 收 OSC 的埠，預設 9000")
     ap.add_argument("--list", action="store_true", help="列出 MIDI 輸出埠後結束")
     ap.add_argument("--quiet", action="store_true", help="不逐條印出 Note（CC、Pitch Bend 本來就不印）")
     args = ap.parse_args()
@@ -165,10 +215,12 @@ def main() -> None:
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("0.0.0.0", args.udp))
     sock.settimeout(0.5)
+    start_http(args.http, args.td_port)
 
     print(f"MIDI 輸出：{midi.name}")
     print(f"等手機送 /midi 到這台電腦的 UDP {args.udp}（Ctrl+C 結束）")
     print("這台電腦可能的 IP：", ", ".join(_local_ips()) or "（查不到）")
+    print(f"音色實驗室網頁用：http://127.0.0.1:{args.http}/state")
     print("第一次執行若跳出 Windows 防火牆，請按「允許」（私人網路）。\n")
 
     count, cc_count, last_report = 0, 0, time.monotonic()
@@ -180,7 +232,7 @@ def main() -> None:
             except socket.timeout:
                 data = None
             if data:
-                if phone != addr[0]:
+                if phone != addr[0] and not addr[0].startswith("127."):
                     phone = addr[0]
                     print(f"手機已連上：{phone}")
                 try:
@@ -196,6 +248,8 @@ def main() -> None:
                                 cc_count += 1
                         elif address == "/ping":
                             sock.sendto(osc_message("/pong", midi.name), (addr[0], PHONE_LED_PORT))
+                        elif address == "/state" and a:
+                            STATE["json"], STATE["t"] = str(a[0]), time.monotonic()
                         elif address == "/panic":
                             midi.all_off()
                 except (ValueError, IndexError, struct.error):

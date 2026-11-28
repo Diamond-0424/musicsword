@@ -4,6 +4,7 @@
 #   仰角 → 五聲音階；劈 → ch1 Note；揮 → ch2 Note＋CC11/CC1；刺 → Pitch Bend；停 → CC11 淡出＋Note Off；
 #   按鈕短按換音組、長按全部重來。同時把 /led/* 回傳給劍柄（手機）。
 # 改這個檔案存檔後，TouchDesigner 會自動重新載入（狀態會歸零）。
+import json
 import math
 import os
 import time
@@ -15,12 +16,21 @@ MIDI_ROUTE = 'bridge'
 
 # strike：靜止時劈的門檻（線性加速度，單位 g）；strike_bow：揮動中的門檻。揮的時候劍身本來就有很大的加速度，
 # 門檻跟靜止時一樣的話，揮一下就會連帶觸發好幾次劈（11/28 紀錄：291 次劈裡大多是揮動中力道 40–46 的誤判）。
-CFG = dict(strike=2.4, strike_bow=3.4, thrust=1.2, share=0.75, swing_on=2.0, still=0.6, cc_scale=16.0, vel_scale=22.0, elev=60.0)
-SETS = [('C 大調五聲', 60, [0, 2, 4, 7, 9]), ('A 小調五聲', 57, [0, 3, 5, 7, 10]),
-        ('D 大調五聲', 62, [0, 2, 4, 7, 9]), ('E 都節音階', 64, [0, 1, 5, 7, 8])]
+# roll_range：表演模式手腕左右各轉幾度用來選和弦；roll_sign：左右顛倒時改成 -1.0
+CFG = dict(strike=2.4, strike_bow=3.4, thrust=1.2, share=0.75, swing_on=2.0, still=0.6, cc_scale=16.0, vel_scale=22.0,
+           elev=60.0, roll_range=45.0, roll_sign=1.0)
+
+# 規格見 repo 根目錄 spec.md：劈＝刷和弦（ch1），揮＝旋律長音（ch2），刺＝旋律短音往上滑（ch3，揮的時候改滑 ch2）
+CH_CHORD, CH_BOW, CH_THRUST = 1, 2, 3
+KEYS = [('C 大調', 60, 'major'), ('A 小調', 57, 'minor'), ('D 大調', 62, 'major')]
+SCALE = dict(major=[0, 2, 4, 5, 7, 9, 11], minor=[0, 2, 3, 5, 7, 8, 10])   # 順階和弦用
+PENTA = dict(major=[0, 2, 4, 7, 9], minor=[0, 3, 5, 7, 10])               # 旋律用
+ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII']
+ROLL_SLOTS = [1, 3, 0, 4, 5]   # 表演模式：手腕由左到右 ii IV I V vi（音階第幾級，0 起算）
+DEFAULT_PROG = [0, 4, 5, 3]    # 路人模式預設 I–V–vi–IV（C 大調是 C–G–Am–F）
 NAMES = 'C C# D D# E F F# G G# A A# B'.split()
 
-S = dict(idx=5, set=0, speed=0.0, bowing=False, bow_note=-1, last_cc=0, still_since=-1.0, fade_start=-1.0,
+S = dict(idx=5, key=0, mode='public', prog=list(DEFAULT_PROG), pi=0, slot=2, last_state=0.0, speed=0.0, bowing=False, bow_note=-1, last_cc=0, still_since=-1.0, fade_start=-1.0,
          fade_from=0, refract=0.0, bend_start=-1.0, last_bend=8192, pending=[], btn=0, press_t=-1.0,
          long_fired=False, grav=[0.0, 0.0, 1.0], frames=0, midi=0, leds=0,
          action='—', actions=[], err='', last_status=0.0, chan_names=[])
@@ -66,6 +76,22 @@ def _on_osc(address, args):
     elif a == '/sword/btn' and vals:
         IN['btn'] = vals[0]
         IN['btn_events'].append(vals[0] > 0.5)  # 按下、放開可能落在同一格，所以逐則記下來
+    elif a == '/cfg' and len(args) >= 2:          # 網頁經 midi_bridge 轉來的設定
+        _cfg(str(args[0]), str(args[1]))
+
+
+def _cfg(k, v):
+    if k == 'mode' and v in ('public', 'perform') and v != S['mode']:
+        S['mode'] = v
+        _act('模式 → ' + ('路人' if v == 'public' else '表演'))
+    elif k == 'prog':
+        p = [int(x) for x in v.split(',') if x.strip().isdigit() and int(x) < 7]
+        if p and p != S['prog']:
+            S['prog'], S['pi'] = p, 0
+            _act('和弦進行 → ' + '–'.join(_chord_name(d)[0] for d in p))
+    elif k == 'key' and v.isdigit() and int(v) < len(KEYS) and int(v) != S['key']:
+        S['key'] = int(v)
+        _act('換調 → ' + _key()[0])
 
 
 def onReceiveOSC(*args, **kwargs):
@@ -123,9 +149,49 @@ def _cc(ch, c, v): _midi(0xB0 | (ch - 1), c, v)
 def _bend(ch, v14): _midi(0xE0 | (ch - 1), v14 & 127, (v14 >> 7) & 127)
 
 
+def _key():
+    return KEYS[S['key']]
+
+
 def _note_of(i):
-    _, root, steps = SETS[S['set']]
+    _, root, q = _key()
+    steps = PENTA[q]
     return root + 12 * (i // len(steps)) + steps[i % len(steps)]
+
+
+def _deg_semi(deg):
+    '''音階第 deg 級（0 起算，可以超過 6）離調根音幾個半音。'''
+    sc = SCALE[_key()[2]]
+    return sc[deg % 7] + 12 * (deg // 7)
+
+
+def _chord_deg():
+    if S['mode'] == 'perform':
+        return ROLL_SLOTS[S['slot']]
+    return S['prog'][S['pi'] % len(S['prog'])]
+
+
+def _chord_notes(deg):
+    '''低八度根音＋三和弦，三和弦的根音放在 C3–B3（48–59）。'''
+    root = _key()[1] + _deg_semi(deg)
+    r = root
+    while r >= 60:
+        r -= 12
+    while r < 48:
+        r += 12
+    off = r - root
+    return [r - 12, r, _key()[1] + _deg_semi(deg + 2) + off, _key()[1] + _deg_semi(deg + 4) + off]
+
+
+def _chord_name(deg):
+    root = _key()[1] + _deg_semi(deg)
+    third, fifth = _deg_semi(deg + 2) - _deg_semi(deg), _deg_semi(deg + 4) - _deg_semi(deg)
+    rom = ROMAN[deg % 7]
+    if fifth == 6:
+        return NAMES[root % 12] + '°', rom.lower() + '°'
+    if third == 3:
+        return NAMES[root % 12] + 'm', rom.lower()
+    return NAMES[root % 12], rom
 
 
 def _name(n):
@@ -133,7 +199,7 @@ def _name(n):
 
 
 def _hue(n):
-    return min(1.0, max(0.0, (n - SETS[S['set']][1]) / 24.0))
+    return min(1.0, max(0.0, (n - _key()[1]) / 24.0))
 
 
 def _cc_of(sp):
@@ -155,8 +221,8 @@ def _all_off():
         _midi(st, n, 0)
     S['pending'] = []
     if S['bow_note'] >= 0:
-        _note_off(2, S['bow_note'])
-    for ch in (1, 2):
+        _note_off(CH_BOW, S['bow_note'])
+    for ch in (CH_CHORD, CH_BOW, CH_THRUST):
         _cc(ch, 11, 0); _cc(ch, 123, 0); _bend(ch, 8192)
     S.update(bowing=False, bow_note=-1, last_cc=0, fade_start=-1.0, still_since=-1.0, bend_start=-1.0, last_bend=8192)
     _led('/led/level', 0)
@@ -177,35 +243,47 @@ def _step():
     S['speed'] += (math.sqrt(sum(x * x for x in gyro)) - S['speed']) * 0.25
     sp = S['speed']
 
+    # 表演模式：手腕側傾選和弦（遲滯 0.15 格，避免在兩格交界來回跳）
+    rr = CFG['roll_range']
+    froll = (min(rr, max(-rr, angle[1] * CFG['roll_sign'])) + rr) / (2 * rr) * len(ROLL_SLOTS)
+    if abs(froll - (S['slot'] + 0.5)) > 0.65:
+        new = max(0, min(len(ROLL_SLOTS) - 1, int(froll)))
+        if new != S['slot']:
+            S['slot'] = new
+            if S['mode'] == 'perform':
+                _led('/led/hue', ROLL_SLOTS[new] / 7.0)
+
     # 劈／刺
     if now >= S['refract']:
         if thrusting and sp < 3:
             S['bend_start'] = now
             if not S['bowing']:
-                _note_on(1, note, 100)
-                S['pending'].append((now + 600, 0x80, note))
+                _note_on(CH_THRUST, note, 100)
+                S['pending'].append((now + 600, 0x80 | (CH_THRUST - 1), note))
             _led('/led/thrust', 1)
             _act('刺：Pitch Bend 往上滑')
             S['refract'] = now + 300
         elif lm > (CFG['strike_bow'] if S['bowing'] else CFG['strike']):
             vel = max(1, min(127, int(round(lm * CFG['vel_scale']))))
-            _note_on(1, note, vel)
-            S['pending'].append((now + 120, 0x80, note))
-            _led('/led/hue', _hue(note)); _led('/led/flash', vel / 127.0)
-            _act('劈：{} 力道 {}'.format(_name(note), vel))
+            deg = _chord_deg()
+            for n in _chord_notes(deg):      # 由低到高送出，網頁再依音色的刷弦間隔錯開
+                _note_on(CH_CHORD, n, vel)
+                S['pending'].append((now + 120, 0x80 | (CH_CHORD - 1), n))
+            _led('/led/hue', deg / 7.0); _led('/led/flash', vel / 127.0)
+            _act('劈：{}（{}）力道 {}'.format(_chord_name(deg)[0], _chord_name(deg)[1], vel))
             S['refract'] = now + 180
 
     # 揮／停
     if not S['bowing']:
         if sp > CFG['swing_on']:
             c = _cc_of(sp)
-            _cc(2, 11, c); _cc(2, 1, c); _note_on(2, note, 90)
+            _cc(CH_BOW, 11, c); _cc(CH_BOW, 1, c); _note_on(CH_BOW, note, 90)
             S.update(bowing=True, bow_note=note, last_cc=c, still_since=-1.0, fade_start=-1.0)
             _led('/led/hue', _hue(note)); _led('/led/level', c / 127.0)
             _act('揮：{} CC11={}'.format(_name(note), c))
     else:
         if note != S['bow_note']:
-            _note_on(2, note, 90); _note_off(2, S['bow_note'])
+            _note_on(CH_BOW, note, 90); _note_off(CH_BOW, S['bow_note'])
             S['bow_note'] = note
             _led('/led/hue', _hue(note))
         if sp < CFG['still']:
@@ -221,13 +299,13 @@ def _step():
             k = min(1.0, (now - S['fade_start']) / 400.0)
             c = int(round(S['fade_from'] * (1 - k)))
             if k >= 1:
-                _cc(2, 11, 0); _cc(2, 1, 0); _note_off(2, S['bow_note'])
+                _cc(CH_BOW, 11, 0); _cc(CH_BOW, 1, 0); _note_off(CH_BOW, S['bow_note'])
                 S.update(bowing=False, bow_note=-1, last_cc=0, fade_start=-1.0, still_since=-1.0)
                 _led('/led/level', 0)
         else:
             c = _cc_of(sp)
         if S['bowing'] and c != S['last_cc']:
-            _cc(2, 11, c); _cc(2, 1, c)
+            _cc(CH_BOW, 11, c); _cc(CH_BOW, 1, c)
             if abs(c - S['last_cc']) >= 3 or c == 0:
                 _led('/led/level', c / 127.0)
             S['last_cc'] = c
@@ -240,7 +318,7 @@ def _step():
         if t >= 520:
             b = 8192; S['bend_start'] = -1.0
         if abs(b - S['last_bend']) >= 64 or (b == 8192 and S['last_bend'] != 8192):
-            _bend(1, b); _bend(2, b)
+            _bend(CH_BOW, b); _bend(CH_THRUST, b)   # 刺只滑旋律，和弦不滑
             S['last_bend'] = b
 
     # 延後的 Note Off
@@ -256,12 +334,17 @@ def _step():
         if pressed and not S['btn']:
             S['press_t'] = now; S['long_fired'] = False
         elif not pressed and S['btn'] and not S['long_fired']:
-            S['set'] = (S['set'] + 1) % len(SETS)
-            _act('短按：換音組 → ' + SETS[S['set']][0])
+            if S['mode'] == 'public':
+                S['pi'] = (S['pi'] + 1) % len(S['prog'])
+                _led('/led/hue', _chord_deg() / 7.0)
+                _act('短按：換和弦 → ' + _chord_name(_chord_deg())[0])
+            else:
+                S['key'] = (S['key'] + 1) % len(KEYS)
+                _act('短按：換調 → ' + _key()[0])
         S['btn'] = 1 if pressed else 0
     if S['btn'] and not S['long_fired'] and S['press_t'] >= 0 and now - S['press_t'] >= 600:
         S['long_fired'] = True
-        _all_off(); S['set'] = 0
+        _all_off(); S['key'] = 0; S['pi'] = 0
         _act('長按：全部重來')
 
 
@@ -276,8 +359,9 @@ def _status():
         '畫格 {:.0f} fps　收到 OSC {:.0f} 則/秒（手機每秒約 400 則）'.format(S['frames'] / dt, IN['n'] / dt),
         'MIDI 送出 {:.0f} 則/秒（{}）　燈光 {:.0f} 則/秒'.format(S['midi'] / dt, MIDI_ROUTE, S['leds'] / dt),
         '仰角 {:.1f}°　側傾 {:.1f}°　按鈕 {:.0f}'.format(IN['angle'][0], IN['angle'][1], IN['btn']),
-        '音組 {}　第 {} 格 {}　揮速 {:.2f}　揮動中 {}'.format(
-            SETS[S['set']][0], S['idx'], _name(_note_of(S['idx'])), S['speed'], S['bowing']),
+        '模式 {}　{}　和弦 {}（{}）　旋律第 {} 格 {}　揮速 {:.2f}　揮動中 {}'.format(
+            '路人' if S['mode'] == 'public' else '表演', _key()[0], _chord_name(_chord_deg())[0],
+            _chord_name(_chord_deg())[1], S['idx'], _name(_note_of(S['idx'])), S['speed'], S['bowing']),
         '錯誤：' + (S['err'] or '無'),
         '累計（存檔重新載入後歸零）：' + '　'.join('{} {}'.format(k, v) for k, v in sorted(COUNTS.items())),
         '--- 最近動作 ---',
@@ -291,11 +375,30 @@ def _status():
         pass
 
 
+def _push_state():
+    '''每 100 ms 把目前的模式與和弦送給 midi_bridge，網頁從 bridge 的 /state 讀。'''
+    t = _now()
+    if t - S['last_state'] < 100:
+        return
+    S['last_state'] = t
+    n = len(S['prog'])
+    st = dict(mode=S['mode'], key=S['key'], keys=[k[0] for k in KEYS],
+              chord=_chord_name(_chord_deg())[0], roman=_chord_name(_chord_deg())[1],
+              chordNotes=_chord_notes(_chord_deg()),
+              prog=S['prog'], pi=S['pi'] % n, progNames=[_chord_name(d)[0] for d in S['prog']],
+              next=_chord_name(S['prog'][(S['pi'] + 1) % n])[0] if S['mode'] == 'public' else '',
+              diatonic=[list(_chord_name(d)) for d in range(7)],
+              slots=[_chord_name(d)[0] for d in ROLL_SLOTS], slot=S['slot'],
+              melody=_name(_note_of(S['idx'])), bowing=S['bowing'])
+    op('oscout_bridge').sendOSC('/state', [json.dumps(st)])
+
+
 def onFrameStart(frame):
     S['frames'] += 1
     try:
         _step()
         _show()
+        _push_state()
     except Exception:  # noqa: BLE001
         S['err'] = traceback.format_exc()[-600:]
     _status()
