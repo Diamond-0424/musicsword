@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>音樂劍 音色實驗室</title>
+<style>
+  :root { --bg:#111418; --panel:#1a1f26; --line:#2a313b; --text:#e6e9ee; --dim:#8b95a3; --acc:#5fb3ff; --warn:#ffb454; --ok:#62d48b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI","Microsoft JhengHei",sans-serif; }
+  header, .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); }
+  h1 { font-size:18px; margin:0 12px 0 0; }
+  h2 { font-size:15px; margin:0 0 2px; }
+  .hint { color:var(--dim); margin:0 0 10px; font-size:12px; }
+  button, select, label.btn { background:#232a33; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 10px; font:inherit; cursor:pointer; }
+  button:hover, label.btn:hover { border-color:var(--acc); }
+  button.primary { background:var(--acc); color:#08121c; border-color:var(--acc); font-weight:600; }
+  #status { color:var(--dim); }
+  #status.ok { color:var(--ok); } #status.warn { color:var(--warn); }
+  main { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:12px; padding:12px 16px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .row { display:grid; grid-template-columns:150px 1fr 64px; gap:8px; align-items:center; margin:4px 0; }
+  .row label { color:var(--dim); font-size:12px; }
+  .row output { text-align:right; font-variant-numeric:tabular-nums; font-size:12px; }
+  .row.chk { grid-template-columns:150px 1fr; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  .sep { color:var(--dim); margin-left:8px; }
+  .meter { height:8px; background:#0c0f13; border-radius:4px; overflow:hidden; margin:4px 0 8px; }
+  .meter > div { height:100%; width:0; background:var(--acc); transition:width 60ms linear; }
+  #log { font:12px/1.5 Consolas,monospace; color:var(--dim); white-space:pre; height:260px; overflow:hidden; }
+  .kv { display:grid; grid-template-columns:110px 1fr; font-size:12px; gap:2px 8px; margin-bottom:8px; }
+  .kv span:nth-child(odd) { color:var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <h1>音樂劍 音色實驗室</h1>
+  <button id="start" class="primary">啟動音訊</button>
+  <span>MIDI 輸入</span><select id="midiIn"><option>（讀取中）</option></select>
+  <span id="status">尚未啟動</span>
+</header>
+<section class="bar">
+  <span>預設</span><select id="preset"></select>
+  <button id="savePreset">另存預設</button>
+  <button id="delPreset">刪除預設</button>
+  <button id="exportPreset">匯出 JSON</button>
+  <label class="btn">匯入 JSON<input type="file" id="importPreset" accept=".json" hidden></label>
+  <span class="sep">不用手機試聽</span>
+  <button id="tStrike">試劈</button>
+  <button id="tThrust">試刺</button>
+  <button id="tBow">按住試揮</button>
+  <button id="panic">全部停止</button>
+</section>
+<main>
+  <div class="panel" id="p-strike">
+    <h2>劈／刺（MIDI 聲道 1）</h2>
+    <p class="hint">短音，力道＝劈的力量。TD 會在 120 ms 後送 Note Off，所以「不理 Note Off」打勾才能讓尾音響完。FM 倍率不是整數時會更像金屬。</p>
+    <div class="params"></div>
+  </div>
+  <div class="panel" id="p-bow">
+    <h2>揮（MIDI 聲道 2）</h2>
+    <p class="hint">持續音。CC11 跟著揮速調整音量，CC1 調整亮度；換格時用滑音。「氣聲」是一層跟著音高走的噪音，調高會像風聲。</p>
+    <div class="params"></div>
+  </div>
+  <div class="panel" id="p-master">
+    <h2>總輸出</h2>
+    <p class="hint">刺會送 Pitch Bend，「滑音範圍」決定往上滑幾個半音。</p>
+    <div class="params"></div>
+  </div>
+  <div class="panel">
+    <h2>即時監看</h2>
+    <div class="kv">
+      <span>MIDI 則/秒</span><span id="rate">0</span>
+      <span>揮的音</span><span id="bowNote">—</span>
+      <span>劈的發聲數</span><span id="strikeCount">0</span>
+    </div>
+    <div>CC11（揮速→音量）</div><div class="meter"><div id="m11"></div></div>
+    <div>Pitch Bend</div><div class="meter"><div id="mBend"></div></div>
+    <div id="log"></div>
+  </div>
+</main>
+<script>
+'use strict';
+// ------------------------------------------------------------ 參數定義
+const SCHEMA = {
+  strike: {
+    wave:      { t:'sel', l:'波形', o:['sine','triangle','sawtooth','square'], d:'sine' },
+    octave:    { l:'八度', min:-2, max:2, step:1, d:0 },
+    fmRatio:   { l:'FM 倍率（金屬感）', min:0.5, max:12, step:0.01, d:3.5 },
+    fmIndex:   { l:'FM 深度', min:0, max:20, step:0.1, d:5 },
+    fmDecay:   { l:'FM 衰減（秒）', min:0.01, max:4, step:0.01, d:0.8 },
+    noise:     { l:'噪音（打擊感）', min:0, max:1, step:0.01, d:0.2 },
+    noiseDecay:{ l:'噪音長度（秒）', min:0.005, max:0.5, step:0.005, d:0.05 },
+    cutoff:    { l:'濾波（Hz）', min:100, max:16000, log:true, d:6000 },
+    q:         { l:'共振', min:0.1, max:20, step:0.1, d:1 },
+    envAmt:    { l:'濾波包絡（八度）', min:0, max:6, step:0.1, d:2 },
+    attack:    { l:'起音（秒）', min:0.001, max:1, step:0.001, d:0.002 },
+    decay:     { l:'衰減（秒）', min:0.02, max:8, step:0.01, d:2 },
+    sustain:   { l:'延持', min:0, max:1, step:0.01, d:0 },
+    release:   { l:'釋放（秒）', min:0.01, max:4, step:0.01, d:0.5 },
+    oneshot:   { t:'chk', l:'不理 Note Off', d:true },
+    velSens:   { l:'力道敏感度', min:0, max:1, step:0.01, d:0.8 },
+    gain:      { l:'音量', min:0, max:1.5, step:0.01, d:0.7 },
+  },
+  bow: {
+    wave:      { t:'sel', l:'波形 1', o:['sine','triangle','sawtooth','square'], d:'sawtooth' },
+    wave2:     { t:'sel', l:'波形 2', o:['sine','triangle','sawtooth','square'], d:'square' },
+    mix:       { l:'波形 2 比例', min:0, max:1, step:0.01, d:0.3 },
+    detune:    { l:'兩聲部錯開（音分）', min:0, max:50, step:0.5, d:10 },
+    oscLevel:  { l:'音高成分', min:0, max:1, step:0.01, d:1 },
+    breath:    { l:'氣聲（噪音）', min:0, max:1, step:0.01, d:0.1 },
+    octave:    { l:'八度', min:-2, max:2, step:1, d:-1 },
+    cutoff:    { l:'濾波底值（Hz）', min:60, max:12000, log:true, d:500 },
+    q:         { l:'共振', min:0.1, max:20, step:0.1, d:1.5 },
+    bright:    { l:'CC1 開濾波（八度）', min:0, max:6, step:0.1, d:3.5 },
+    exprCurve: { l:'CC11 曲線', min:0.5, max:3, step:0.05, d:1.5 },
+    attack:    { l:'起音（秒）', min:0.005, max:2, step:0.005, d:0.08 },
+    release:   { l:'釋放（秒）', min:0.02, max:4, step:0.01, d:0.4 },
+    glide:     { l:'換格滑音（秒）', min:0, max:0.6, step:0.005, d:0.06 },
+    vibRate:   { l:'顫音速度（Hz）', min:0.1, max:12, step:0.1, d:5.5 },
+    vibDepth:  { l:'顫音深度（音分）', min:0, max:60, step:0.5, d:8 },
+    gain:      { l:'音量', min:0, max:1.5, step:0.01, d:0.6 },
+  },
+  master: {
+    bendRange: { l:'滑音範圍（半音）', min:0, max:12, step:1, d:2 },
+    reverbMix: { l:'殘響量', min:0, max:1, step:0.01, d:0.3 },
+    reverbSize:{ l:'殘響長度（秒）', min:0.3, max:8, step:0.1, d:2.5 },
+    delayTime: { l:'迴聲間隔（秒）', min:0.02, max:1.5, step:0.01, d:0.32 },
+    delayFb:   { l:'迴聲回授', min:0, max:0.9, step:0.01, d:0.3 },
+    delayMix:  { l:'迴聲量', min:0, max:1, step:0.01, d:0 },
+    volume:    { l:'總音量', min:0, max:1.5, step:0.01, d:0.8 },
+  },
+};
+
+const BUILTIN = {
+  '金屬劍鳴': {
+    strike:{ wave:'sine', fmRatio:3.53, fmIndex:6, fmDecay:0.9, noise:0.25, noiseDecay:0.04, cutoff:9000, envAmt:1.5, decay:2.8, release:0.8 },
+    bow:{ wave:'sawtooth', wave2:'square', mix:0.3, detune:12, breath:0.15, octave:-1, cutoff:600, bright:4, vibRate:5, vibDepth:8 },
+    master:{ reverbMix:0.35, reverbSize:3, delayMix:0 },
+  },
+  '弓弦': {
+    strike:{ wave:'triangle', fmRatio:1, fmIndex:1.5, fmDecay:0.15, noise:0.1, noiseDecay:0.02, cutoff:3000, envAmt:2.5, decay:0.7, release:0.3 },
+    bow:{ wave:'sawtooth', wave2:'sawtooth', mix:0.5, detune:8, breath:0.05, octave:-1, cutoff:350, q:2, bright:3.5, attack:0.12, release:0.35, vibRate:5.5, vibDepth:12 },
+    master:{ reverbMix:0.3, reverbSize:2.2, delayMix:0 },
+  },
+  '玻璃': {
+    strike:{ wave:'sine', fmRatio:7.11, fmIndex:3, fmDecay:0.3, noise:0, cutoff:12000, envAmt:0.5, decay:3.5, release:1.5 },
+    bow:{ wave:'sine', wave2:'triangle', mix:0.5, detune:4, breath:0, octave:0, cutoff:3000, bright:1, vibRate:4, vibDepth:5, attack:0.25 },
+    master:{ reverbMix:0.5, reverbSize:4.5, delayTime:0.375, delayFb:0.35, delayMix:0.25 },
+  },
+  '風聲': {
+    strike:{ wave:'sine', fmRatio:1.41, fmIndex:2, fmDecay:0.2, noise:0.6, noiseDecay:0.12, cutoff:4000, envAmt:2, decay:1.2 },
+    bow:{ wave:'sine', wave2:'sine', mix:0.5, detune:20, oscLevel:0.15, breath:1, octave:0, cutoff:800, q:4, bright:4, attack:0.2, release:0.8, glide:0.2, vibDepth:0 },
+    master:{ reverbMix:0.45, reverbSize:3.5, delayMix:0 },
+  },
+};
+
+const LS_CUR = 'musicsword.synth.current', LS_USER = 'musicsword.synth.user';
+
+function defaults() {
+  const p = {};
+  for (const sec in SCHEMA) { p[sec] = {}; for (const k in SCHEMA[sec]) p[sec][k] = SCHEMA[sec][k].d; }
+  return p;
+}
+function merged(over) {
+  const p = defaults();
+  for (const sec in over || {}) for (const k in over[sec]) if (sec in p && k in p[sec]) p[sec][k] = over[sec][k];
+  return p;
+}
+let P = merged(JSON.parse(localStorage.getItem(LS_CUR) || 'null') || BUILTIN['金屬劍鳴']);
+let userPresets = JSON.parse(localStorage.getItem(LS_USER) || '{}');
+
+// ------------------------------------------------------------ 介面
+const fmt = v => typeof v !== 'number' ? v : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : (+v.toFixed(Math.abs(v) < 0.1 ? 3 : 2)).toString();
+const logTo = (s, x) => s.min * Math.pow(s.max / s.min, x / 1000);
+const logFrom = (s, v) => Math.round(1000 * Math.log(v / s.min) / Math.log(s.max / s.min));
+const inputs = {};
+
+function buildUI() {
+  for (const sec in SCHEMA) {
+    const box = document.querySelector(`#p-${sec} .params`);
+    for (const k in SCHEMA[sec]) {
+      const s = SCHEMA[sec][k], row = document.createElement('div');
+      row.className = 'row' + (s.t === 'chk' ? ' chk' : '');
+      const lab = document.createElement('label'); lab.textContent = s.l; row.append(lab);
+      let el, out;
+      if (s.t === 'sel') {
+        el = document.createElement('select');
+        for (const o of s.o) el.add(new Option(o, o));
+        el.onchange = () => setParam(sec, k, el.value);
+        out = document.createElement('output');
+      } else if (s.t === 'chk') {
+        el = document.createElement('input'); el.type = 'checkbox';
+        el.onchange = () => setParam(sec, k, el.checked);
+      } else {
+        el = document.createElement('input'); el.type = 'range';
+        if (s.log) { el.min = 0; el.max = 1000; el.step = 1; } else { el.min = s.min; el.max = s.max; el.step = s.step; }
+        out = document.createElement('output');
+        el.oninput = () => { const v = s.log ? logTo(s, +el.value) : +el.value; out.value = fmt(v); setParam(sec, k, v); };
+      }
+      row.append(el); if (out) row.append(out);
+      box.append(row);
+      inputs[sec + '.' + k] = { el, out, s };
+    }
+  }
+}
+function syncUI() {
+  for (const id in inputs) {
+    const [sec, k] = id.split('.'), { el, out, s } = inputs[id], v = P[sec][k];
+    if (s.t === 'chk') el.checked = v;
+    else if (s.t === 'sel') el.value = v;
+    else { el.value = s.log ? logFrom(s, v) : v; out.value = fmt(v); }
+  }
+}
+let saveTimer = 0;
+function setParam(sec, k, v) {
+  P[sec][k] = v;
+  clearTimeout(saveTimer); saveTimer = setTimeout(() => localStorage.setItem(LS_CUR, JSON.stringify(P)), 300);
+  if (!ac) return;
+  if (sec === 'bow') applyBowLive();
+  if (sec === 'master') applyMaster(k);
+}
+function refreshPresetList(sel) {
+  const ps = document.getElementById('preset'); ps.innerHTML = '';
+  ps.add(new Option('（選擇預設）', ''));
+  for (const n in BUILTIN) ps.add(new Option('內建：' + n, 'b:' + n));
+  for (const n in userPresets) ps.add(new Option('我的：' + n, 'u:' + n));
+  ps.value = sel || '';
+}
+function loadPreset(over) {
+  P = merged(over); syncUI(); localStorage.setItem(LS_CUR, JSON.stringify(P));
+  if (ac) { applyBowLive(); for (const k in SCHEMA.master) applyMaster(k); }
+}
+
+// ------------------------------------------------------------ 音訊引擎
+let ac = null, noiseBuf, bus = {}, fx = {}, bend = {}, lfo;
+const strikeVoices = [];
+let bowV = null;
+const cc = { 1: { 1: 0, 11: 0 }, 2: { 1: 0, 11: 0 } };
+const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
+const NOTE = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const nname = n => NOTE[n % 12] + (Math.floor(n / 12) - 1);
+const hold = (param, t) => param.cancelAndHoldAtTime ? param.cancelAndHoldAtTime(t) : (param.cancelScheduledValues(t), param.setValueAtTime(param.value, t));
+
+function startAudio() {
+  ac = new AudioContext({ latencyHint: 'interactive' });
+  noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+  const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+
+  fx.master = ac.createGain();
+  fx.comp = ac.createDynamicsCompressor(); fx.comp.threshold.value = -10; fx.comp.ratio.value = 4;
+  fx.master.connect(fx.comp).connect(ac.destination);
+  fx.pre = ac.createGain();
+  fx.pre.connect(fx.master);                                   // 乾聲
+  fx.conv = ac.createConvolver(); fx.revG = ac.createGain();
+  fx.pre.connect(fx.conv).connect(fx.revG).connect(fx.master); // 殘響
+  fx.delay = ac.createDelay(2); fx.dFb = ac.createGain(); fx.dG = ac.createGain();
+  fx.pre.connect(fx.delay); fx.delay.connect(fx.dFb).connect(fx.delay); fx.delay.connect(fx.dG).connect(fx.master);
+  bus.strike = ac.createGain(); bus.bow = ac.createGain();
+  bus.strike.connect(fx.pre); bus.bow.connect(fx.pre);
+  for (const ch of [1, 2]) { bend[ch] = ac.createConstantSource(); bend[ch].offset.value = 0; bend[ch].start(); }
+  lfo = ac.createOscillator(); lfo.start();
+  for (const k in SCHEMA.master) applyMaster(k);
+}
+
+let revTimer = 0;
+function applyMaster(k) {
+  const m = P.master, t = ac.currentTime;
+  if (k === 'volume') fx.master.gain.setTargetAtTime(m.volume, t, 0.02);
+  if (k === 'reverbMix') fx.revG.gain.setTargetAtTime(m.reverbMix * 1.5, t, 0.02);
+  if (k === 'delayTime') fx.delay.delayTime.setTargetAtTime(m.delayTime, t, 0.05);
+  if (k === 'delayFb') fx.dFb.gain.setTargetAtTime(m.delayFb, t, 0.02);
+  if (k === 'delayMix') fx.dG.gain.setTargetAtTime(m.delayMix, t, 0.02);
+  if (k === 'reverbSize') { clearTimeout(revTimer); revTimer = setTimeout(makeReverb, 150); }
+}
+function makeReverb() {
+  const len = Math.floor(ac.sampleRate * P.master.reverbSize), buf = ac.createBuffer(2, len, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+  fx.conv.buffer = buf;
+}
+
+// 劈／刺：每個 Note On 一個聲部
+function strikeOn(note, vel) {
+  const p = P.strike, t = ac.currentTime, f = mtof(note + 12 * p.octave);
+  const amp = p.gain * ((1 - p.velSens) + p.velSens * vel / 127) * 0.5;
+  const out = ac.createGain(); out.gain.value = 0;
+  const filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.Q.value = p.q;
+  filt.frequency.setValueAtTime(Math.min(18000, p.cutoff * Math.pow(2, p.envAmt * vel / 127)), t);
+  filt.frequency.setTargetAtTime(p.cutoff, t + p.attack, p.decay / 4);
+  filt.connect(out).connect(bus.strike);
+
+  const car = ac.createOscillator(); car.type = p.wave; car.frequency.value = f;
+  const mod = ac.createOscillator(); mod.frequency.value = f * p.fmRatio;
+  const mg = ac.createGain(); mg.gain.setValueAtTime(f * p.fmIndex, t); mg.gain.setTargetAtTime(0, t, p.fmDecay / 3);
+  mod.connect(mg).connect(car.frequency);
+  bend[1].connect(car.detune); bend[1].connect(mod.detune);
+  car.connect(filt);
+  const srcs = [car, mod];
+  if (p.noise > 0) {
+    const ns = ac.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true;
+    const ng = ac.createGain(); ng.gain.setValueAtTime(p.noise * 1.5, t); ng.gain.setTargetAtTime(0, t, p.noiseDecay / 3);
+    ns.connect(ng).connect(filt); ns.start(t, Math.random() * 1.5); srcs.push(ns);
+  }
+  out.gain.setValueAtTime(0, t);
+  out.gain.linearRampToValueAtTime(amp, t + p.attack);
+  out.gain.setTargetAtTime(amp * p.sustain, t + p.attack, p.decay / 4);
+  car.start(t); mod.start(t);
+  const v = { note, out, srcs, car, mod, released: false };
+  car.onended = () => { try { bend[1].disconnect(car.detune); bend[1].disconnect(mod.detune); } catch (e) {} out.disconnect(); const i = strikeVoices.indexOf(v); if (i >= 0) strikeVoices.splice(i, 1); };
+  strikeVoices.push(v);
+  if (p.oneshot) strikeRelease(v, t + p.attack + p.decay);
+  if (strikeVoices.length > 24) strikeRelease(strikeVoices[0], t, 0.02, true);
+}
+function strikeRelease(v, when, rel, force) {
+  if (v.released && !force) return; v.released = true;
+  rel = rel ?? P.strike.release;
+  hold(v.out.gain, when); v.out.gain.setTargetAtTime(0, when, rel / 4);
+  for (const s of v.srcs) s.stop(when + rel * 1.5 + 0.05);
+}
+
+// 揮：單聲部，換音用滑音
+function exprGain(c) { return Math.pow(c / 127, P.bow.exprCurve); }
+function bowCutoff() { return Math.min(18000, P.bow.cutoff * Math.pow(2, P.bow.bright * cc[2][1] / 127)); }
+function bowOn(note) {
+  const p = P.bow, t = ac.currentTime, f = mtof(note + 12 * p.octave);
+  if (bowV && !bowV.released) {
+    for (const o of [bowV.o1, bowV.o2]) p.glide > 0 ? o.frequency.setTargetAtTime(f, t, p.glide / 3) : o.frequency.setValueAtTime(f, t);
+    bowV.bp.frequency.setTargetAtTime(f * 2, t, Math.max(0.005, p.glide / 3));
+    bowV.note = note; return;
+  }
+  const o1 = ac.createOscillator(), o2 = ac.createOscillator();
+  o1.type = p.wave; o2.type = p.wave2; o1.frequency.value = o2.frequency.value = f;
+  o1.detune.value = -p.detune / 2; o2.detune.value = p.detune / 2;
+  const g1 = ac.createGain(), g2 = ac.createGain();
+  g1.gain.value = (1 - p.mix) * p.oscLevel; g2.gain.value = p.mix * p.oscLevel;
+  const filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.Q.value = p.q; filt.frequency.value = bowCutoff();
+  o1.connect(g1).connect(filt); o2.connect(g2).connect(filt);
+  for (const o of [o1, o2]) bend[2].connect(o.detune);
+  const vib = ac.createGain(); vib.gain.value = p.vibDepth; lfo.connect(vib); vib.connect(o1.detune); vib.connect(o2.detune);
+  const ns = ac.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true;
+  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 3; bp.frequency.value = f * 2;
+  const ng = ac.createGain(); ng.gain.value = p.breath * 2.5;
+  ns.connect(bp).connect(ng).connect(filt);
+  const amp = ac.createGain(), expr = ac.createGain();
+  expr.gain.value = exprGain(cc[2][11]);
+  filt.connect(amp).connect(expr).connect(bus.bow);
+  amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(1, t + p.attack);
+  o1.start(t); o2.start(t); ns.start(t, Math.random() * 1.5);
+  bowV = { note, o1, o2, g1, g2, filt, vib, ns, bp, ng, amp, expr, released: false };
+  const v = bowV;
+  o1.onended = () => { try { bend[2].disconnect(o1.detune); bend[2].disconnect(o2.detune); lfo.disconnect(vib); } catch (e) {} expr.disconnect(); };
+  applyBowLive();
+}
+function bowRelease(v, rel) {
+  if (!v || v.released) return; v.released = true;
+  const t = ac.currentTime; rel = rel ?? P.bow.release;
+  hold(v.amp.gain, t); v.amp.gain.setTargetAtTime(0, t, rel / 4);
+  const end = t + rel * 1.5 + 0.05; v.o1.stop(end); v.o2.stop(end); v.ns.stop(end);
+  if (bowV === v) bowV = null;
+}
+function applyBowLive() {
+  const p = P.bow, t = ac.currentTime;
+  lfo.frequency.setTargetAtTime(p.vibRate, t, 0.02);
+  bus.bow.gain.setTargetAtTime(p.gain * 0.5, t, 0.02);
+  bus.strike.gain.setTargetAtTime(1, t, 0.02);
+  const v = bowV; if (!v) return;
+  if (v.o1.type !== p.wave) v.o1.type = p.wave;
+  if (v.o2.type !== p.wave2) v.o2.type = p.wave2;
+  v.o1.detune.setTargetAtTime(-p.detune / 2, t, 0.02); v.o2.detune.setTargetAtTime(p.detune / 2, t, 0.02);
+  v.g1.gain.setTargetAtTime((1 - p.mix) * p.oscLevel, t, 0.02);
+  v.g2.gain.setTargetAtTime(p.mix * p.oscLevel, t, 0.02);
+  v.ng.gain.setTargetAtTime(p.breath * 2.5, t, 0.02);
+  v.vib.gain.setTargetAtTime(p.vibDepth, t, 0.02);
+  v.filt.Q.setTargetAtTime(p.q, t, 0.02);
+  v.filt.frequency.setTargetAtTime(bowCutoff(), t, 0.02);
+  const f = mtof(v.note + 12 * p.octave);
+  v.o1.frequency.setTargetAtTime(f, t, 0.02); v.o2.frequency.setTargetAtTime(f, t, 0.02);
+}
+
+function allOff(ch) {
+  if (ch === 1) for (const v of strikeVoices) strikeRelease(v, ac.currentTime, 0.05, true);
+  if (ch === 2) bowRelease(bowV, 0.08);
+}
+
+// ------------------------------------------------------------ MIDI
+let midiCount = 0;
+const logLines = [];
+function log(s) {
+  const d = new Date(), ts = d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+  logLines.unshift(ts + '  ' + s); logLines.length = Math.min(logLines.length, 16);
+  document.getElementById('log').textContent = logLines.join('\n');
+}
+function onMidi(data) {
+  midiCount++;
+  const [st, d1, d2] = data, type = st & 0xF0, ch = (st & 15) + 1;
+  const isOn = type === 0x90 && d2 > 0, isOff = type === 0x80 || (type === 0x90 && d2 === 0);
+  if (isOn) log(`ch${ch} Note On  ${nname(d1)} 力道 ${d2}`);
+  else if (isOff) { if (ch === 2) log(`ch${ch} Note Off ${nname(d1)}`); }
+  else if (type === 0xB0 && (d1 === 123 || d1 === 120)) log(`ch${ch} 全部停止（CC${d1}）`);
+  if (type === 0xB0 && cc[ch] && d1 in cc[ch]) cc[ch][d1] = d2;
+  if (type === 0xB0 && ch === 2 && d1 === 11) document.getElementById('m11').style.width = (d2 / 127 * 100) + '%';
+  if (type === 0xE0) { const b = (d2 << 7) | d1; document.getElementById('mBend').style.width = (Math.abs(b - 8192) / 8192 * 100) + '%'; }
+  if (!ac) return;
+  const t = ac.currentTime;
+  if (ch === 1) {
+    if (isOn) strikeOn(d1, d2);
+    else if (isOff && !P.strike.oneshot) for (const v of strikeVoices) if (v.note === d1) strikeRelease(v, t);
+  } else if (ch === 2) {
+    if (isOn) bowOn(d1);
+    else if (isOff && bowV && bowV.note === d1) bowRelease(bowV);
+    else if (type === 0xB0 && d1 === 11 && bowV) bowV.expr.gain.setTargetAtTime(exprGain(d2), t, 0.015);
+    else if (type === 0xB0 && d1 === 1 && bowV) bowV.filt.frequency.setTargetAtTime(bowCutoff(), t, 0.015);
+  }
+  if (type === 0xB0 && (d1 === 123 || d1 === 120)) allOff(ch);
+  if (type === 0xE0 && bend[ch]) {
+    const b = ((d2 << 7) | d1) - 8192;
+    bend[ch].offset.setTargetAtTime(b / 8192 * P.master.bendRange * 100, t, 0.005);
+  }
+}
+
+let midiAccess = null, curInput = null;
+function setStatus(s, cls) { const e = document.getElementById('status'); e.textContent = s; e.className = cls || ''; }
+function listInputs() {
+  const sel = document.getElementById('midiIn'), want = localStorage.getItem('musicsword.synth.midiIn');
+  sel.innerHTML = '';
+  const ins = [...midiAccess.inputs.values()];
+  if (!ins.length) { sel.add(new Option('（沒有 MIDI 輸入）', '')); return; }
+  for (const i of ins) sel.add(new Option(i.name, i.id));
+  const pick = ins.find(i => i.name === want) || ins.find(i => /sword/i.test(i.name)) || ins[0];
+  sel.value = pick.id; useInput(pick);
+}
+function useInput(inp) {
+  if (curInput && curInput !== inp) curInput.onmidimessage = null;
+  curInput = inp; inp.onmidimessage = e => onMidi(e.data);
+  localStorage.setItem('musicsword.synth.midiIn', inp.name);
+  updateStatus();
+}
+function updateStatus() {
+  if (!midiAccess) return;
+  if (!curInput) return setStatus('找不到 MIDI 輸入：確認 loopMIDI 有開', 'warn');
+  if (!ac) return setStatus(`已接上 ${curInput.name}，按「啟動音訊」才會出聲`, 'warn');
+  setStatus(`已接上 ${curInput.name}，音訊運作中`, 'ok');
+}
+
+// ------------------------------------------------------------ 試聽
+const fake = (...d) => onMidi(d);
+function testStrike() { fake(0x90, 72, 100); setTimeout(() => fake(0x80, 72, 0), 120); }
+function testThrust() {
+  fake(0x90, 72, 100); const t0 = performance.now();
+  const iv = setInterval(() => {
+    const t = performance.now() - t0, v = t < 120 ? t / 120 : t < 520 ? 1 - (t - 120) / 400 : 0;
+    const b = 8192 + Math.round(v * 8191); fake(0xE0, b & 127, b >> 7);
+    if (t >= 520) { clearInterval(iv); fake(0xE0, 0, 64); }
+  }, 15);
+  setTimeout(() => fake(0x80, 72, 0), 600);
+}
+let bowTest = null;
+function bowDown() {
+  if (bowTest) return;
+  fake(0xB1, 11, 90); fake(0xB1, 1, 90); fake(0x91, 72, 90);
+  const t0 = performance.now();
+  bowTest = setInterval(() => { const c = Math.round(80 + 30 * Math.sin((performance.now() - t0) / 300)); fake(0xB1, 11, c); fake(0xB1, 1, c); }, 30);
+}
+function bowUp() {
+  if (!bowTest) return; clearInterval(bowTest); bowTest = null;
+  const from = cc[2][11], t0 = performance.now();
+  const iv = setInterval(() => {
+    const k = Math.min(1, (performance.now() - t0) / 400), c = Math.round(from * (1 - k));
+    fake(0xB1, 11, c); fake(0xB1, 1, c);
+    if (k >= 1) { clearInterval(iv); fake(0x81, 72, 0); }
+  }, 20);
+}
+
+// ------------------------------------------------------------ 啟動
+buildUI(); syncUI(); refreshPresetList();
+document.getElementById('start').onclick = e => {
+  if (!ac) { startAudio(); makeReverb(); applyBowLive(); }
+  ac.resume(); e.target.textContent = '音訊運作中'; e.target.classList.remove('primary'); updateStatus();
+};
+document.getElementById('midiIn').onchange = e => { const i = midiAccess.inputs.get(e.target.value); if (i) useInput(i); };
+document.getElementById('preset').onchange = e => {
+  const v = e.target.value; if (!v) return;
+  loadPreset(v.startsWith('b:') ? BUILTIN[v.slice(2)] : userPresets[v.slice(2)]);
+};
+document.getElementById('savePreset').onclick = () => {
+  const n = prompt('預設名稱'); if (!n) return;
+  userPresets[n] = JSON.parse(JSON.stringify(P)); localStorage.setItem(LS_USER, JSON.stringify(userPresets)); refreshPresetList('u:' + n);
+};
+document.getElementById('delPreset').onclick = () => {
+  const v = document.getElementById('preset').value;
+  if (!v.startsWith('u:')) return alert('只能刪除「我的」預設');
+  if (!confirm('刪除 ' + v.slice(2) + '？')) return;
+  delete userPresets[v.slice(2)]; localStorage.setItem(LS_USER, JSON.stringify(userPresets)); refreshPresetList();
+};
+document.getElementById('exportPreset').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ current: P, presets: userPresets }, null, 2)], { type: 'application/json' }));
+  a.download = 'musicsword_sounds.json'; a.click();
+};
+document.getElementById('importPreset').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    Object.assign(userPresets, j.presets || {}); localStorage.setItem(LS_USER, JSON.stringify(userPresets));
+    if (j.current) loadPreset(j.current);
+    refreshPresetList();
+  } catch (err) { alert('讀不懂這個檔案：' + err.message); }
+  e.target.value = '';
+};
+document.getElementById('tStrike').onclick = testStrike;
+document.getElementById('tThrust').onclick = testThrust;
+const tb = document.getElementById('tBow');
+tb.onpointerdown = bowDown; tb.onpointerup = tb.onpointerleave = bowUp;
+document.getElementById('panic').onclick = () => { if (ac) { allOff(1); allOff(2); } };
+
+setInterval(() => {
+  document.getElementById('rate').textContent = midiCount; midiCount = 0;
+}, 1000);
+setInterval(() => {
+  document.getElementById('bowNote').textContent = bowV ? nname(bowV.note) : '—';
+  document.getElementById('strikeCount').textContent = strikeVoices.filter(v => !v.released).length;
+}, 100);
+
+if (!navigator.requestMIDIAccess) setStatus('這個瀏覽器不支援 Web MIDI，請用 Chrome 或 Edge', 'warn');
+else navigator.requestMIDIAccess().then(m => {
+  midiAccess = m; listInputs();
+  m.onstatechange = () => { if (!curInput || curInput.state === 'disconnected') listInputs(); };
+}, err => setStatus('MIDI 權限被拒絕：' + err.message, 'warn'));
+</script>
+</body>
+</html>
