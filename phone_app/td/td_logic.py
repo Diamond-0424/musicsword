@@ -13,7 +13,9 @@ import traceback
 # 'midiout'：用 midiout1（要先在 Dialogs → MIDI Device Mapper 把輸出指到 loopMIDI 的 Sword）
 MIDI_ROUTE = 'bridge'
 
-CFG = dict(strike=1.8, thrust=1.2, share=0.75, swing_on=2.0, still=0.6, cc_scale=16.0, vel_scale=22.0, elev=60.0)
+# strike：靜止時劈的門檻（線性加速度，單位 g）；strike_bow：揮動中的門檻。揮的時候劍身本來就有很大的加速度，
+# 門檻跟靜止時一樣的話，揮一下就會連帶觸發好幾次劈（11/28 紀錄：291 次劈裡大多是揮動中力道 40–46 的誤判）。
+CFG = dict(strike=2.4, strike_bow=3.4, thrust=1.2, share=0.75, swing_on=2.0, still=0.6, cc_scale=16.0, vel_scale=22.0, elev=60.0)
 SETS = [('C 大調五聲', 60, [0, 2, 4, 7, 9]), ('A 小調五聲', 57, [0, 3, 5, 7, 10]),
         ('D 大調五聲', 62, [0, 2, 4, 7, 9]), ('E 都節音階', 64, [0, 1, 5, 7, 8])]
 NAMES = 'C C# D D# E F F# G G# A A# B'.split()
@@ -185,7 +187,7 @@ def _step():
             _led('/led/thrust', 1)
             _act('刺：Pitch Bend 往上滑')
             S['refract'] = now + 300
-        elif lm > CFG['strike']:
+        elif lm > (CFG['strike_bow'] if S['bowing'] else CFG['strike']):
             vel = max(1, min(127, int(round(lm * CFG['vel_scale']))))
             _note_on(1, note, vel)
             S['pending'].append((now + 120, 0x80, note))
