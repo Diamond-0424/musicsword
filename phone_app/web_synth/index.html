@@ -72,7 +72,7 @@
     <div class="kv">
       <span>MIDI 則/秒</span><span id="rate">0</span>
       <span>揮的音</span><span id="bowNote">—</span>
-      <span>劈的發聲數</span><span id="strikeCount">0</span>
+      <span>劈還在響的音</span><span id="strikeCount">0</span>
     </div>
     <div>CC11（揮速→音量）</div><div class="meter"><div id="m11"></div></div>
     <div>Pitch Bend</div><div class="meter"><div id="mBend"></div></div>
@@ -518,7 +518,7 @@ setInterval(() => {
 }, 1000);
 setInterval(() => {
   document.getElementById('bowNote').textContent = bowV ? nname(bowV.note) : '—';
-  document.getElementById('strikeCount').textContent = strikeVoices.filter(v => !v.released).length;
+  document.getElementById('strikeCount').textContent = strikeVoices.length;   // 還在響的（含尾音），播完才移除
 }, 100);
 
 if (!navigator.requestMIDIAccess) setStatus('這個瀏覽器不支援 Web MIDI，請用 Chrome 或 Edge', 'warn');
