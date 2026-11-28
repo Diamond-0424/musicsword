@@ -41,6 +41,7 @@
 </header>
 <section class="bar">
   <span>預設</span><select id="preset"></select>
+  <span id="presetDesc" class="hint" style="margin:0"></span>
   <button id="savePreset">另存預設</button>
   <button id="delPreset">刪除預設</button>
   <button id="exportPreset">匯出 JSON</button>
@@ -153,7 +154,71 @@ const BUILTIN = {
     bow:{ wave:'sine', wave2:'sine', mix:0.5, detune:20, oscLevel:0.15, breath:1, octave:0, cutoff:800, q:4, bright:4, attack:0.2, release:0.8, glide:0.2, vibDepth:0 },
     master:{ reverbMix:0.45, reverbSize:3.5, delayMix:0 },
   },
+  '古箏撥弦': {
+    desc:'劈像撥弦，亮、短、有指甲感；揮是柔和的弦音',
+    strike:{ wave:'triangle', octave:0, fmRatio:2, fmIndex:2.5, fmDecay:0.25, noise:0.15, noiseDecay:0.01, cutoff:2500, q:2, envAmt:3, decay:1.8, release:0.6 },
+    bow:{ wave:'triangle', wave2:'sine', mix:0.4, detune:6, oscLevel:1, breath:0.05, octave:0, cutoff:900, q:1, bright:2.5, attack:0.15, release:0.5, glide:0.04, vibRate:5, vibDepth:10 },
+    master:{ reverbMix:0.35, reverbSize:2.5, delayMix:0 },
+  },
+  '寺廟鐘': {
+    desc:'劈像敲大鐘，低沉、很長的餘韻；揮是低音嗡鳴',
+    strike:{ wave:'sine', octave:-1, fmRatio:1.4, fmIndex:8, fmDecay:2.5, noise:0.05, noiseDecay:0.02, cutoff:10000, envAmt:1, attack:0.002, decay:7, release:3 },
+    bow:{ wave:'sine', wave2:'sine', mix:0.5, detune:3, oscLevel:1, breath:0.05, octave:-2, cutoff:400, q:1, bright:2, attack:0.6, release:1.5, glide:0.2, vibRate:0.3, vibDepth:3 },
+    master:{ reverbMix:0.55, reverbSize:6, delayMix:0 },
+  },
+  '能量劍': {
+    desc:'揮是低頻嗡鳴、揮越快越尖；劈像能量撞擊；刺往上滑 7 個半音',
+    strike:{ wave:'sawtooth', octave:-1, fmRatio:0.5, fmIndex:10, fmDecay:0.15, noise:0.5, noiseDecay:0.08, cutoff:5000, q:3, envAmt:3, decay:0.6, release:0.3 },
+    bow:{ wave:'sawtooth', wave2:'square', mix:0.5, detune:30, oscLevel:1, breath:0.2, octave:-2, cutoff:300, q:6, bright:5, attack:0.05, release:0.3, glide:0.15, vibRate:9, vibDepth:15 },
+    master:{ bendRange:7, reverbMix:0.2, reverbSize:1.5, delayMix:0 },
+  },
+  '戰鼓': {
+    desc:'劈像擊鼓，短而厚；揮是低沉的轟鳴',
+    strike:{ wave:'sine', octave:-2, fmRatio:1, fmIndex:3, fmDecay:0.08, noise:0.7, noiseDecay:0.05, cutoff:1500, q:1, envAmt:3, decay:0.5, release:0.2, velSens:1 },
+    bow:{ wave:'sine', wave2:'triangle', mix:0.3, detune:10, oscLevel:0.5, breath:0.6, octave:-2, cutoff:200, q:2, bright:3, attack:0.1, release:0.6, glide:0.1, vibDepth:0 },
+    master:{ reverbMix:0.3, reverbSize:2, delayMix:0 },
+  },
+  '合成主奏': {
+    desc:'電子音樂風格：劈是有共振的短音，揮是厚實的鋸齒波主奏，帶迴聲',
+    strike:{ wave:'square', octave:0, fmRatio:2, fmIndex:0.5, fmDecay:0.2, noise:0, cutoff:2000, q:8, envAmt:4, decay:0.4, release:0.2 },
+    bow:{ wave:'sawtooth', wave2:'sawtooth', mix:0.5, detune:18, oscLevel:1, breath:0, octave:0, cutoff:700, q:5, bright:4, attack:0.02, release:0.3, glide:0.1, vibRate:6, vibDepth:10 },
+    master:{ reverbMix:0.25, reverbSize:2, delayTime:0.25, delayFb:0.4, delayMix:0.3 },
+  },
+  '長笛': {
+    desc:'揮像吹笛，帶氣聲；劈像短促的吐音',
+    strike:{ wave:'sine', octave:0, fmRatio:2, fmIndex:0.8, fmDecay:0.1, noise:0.3, noiseDecay:0.06, cutoff:4000, envAmt:1, attack:0.01, decay:0.6, release:0.3 },
+    bow:{ wave:'sine', wave2:'triangle', mix:0.3, detune:2, oscLevel:1, breath:0.35, octave:0, cutoff:2500, q:1, bright:1.5, attack:0.1, release:0.3, glide:0.05, vibRate:5, vibDepth:15 },
+    master:{ reverbMix:0.35, reverbSize:2.8, delayMix:0 },
+  },
+  '水晶水滴': {
+    desc:'劈像水滴落下，清脆、高音；揮是晶瑩的長音，帶迴聲',
+    strike:{ wave:'sine', octave:1, fmRatio:2.76, fmIndex:4, fmDecay:0.08, noise:0, cutoff:8000, envAmt:2, decay:0.35, release:0.3 },
+    bow:{ wave:'sine', wave2:'triangle', mix:0.4, detune:5, oscLevel:1, breath:0.1, octave:1, cutoff:2000, q:1, bright:2, attack:0.3, release:0.8, glide:0.08, vibRate:7, vibDepth:20 },
+    master:{ reverbMix:0.5, reverbSize:4, delayTime:0.28, delayFb:0.55, delayMix:0.35 },
+  },
+  '電流': {
+    desc:'刺耳的電子噪響：劈像放電，揮像高壓電嗡嗡；刺往上滑一個八度',
+    strike:{ wave:'square', octave:0, fmRatio:11.3, fmIndex:14, fmDecay:0.2, noise:0.3, noiseDecay:0.04, cutoff:9000, q:6, envAmt:2, decay:0.3, release:0.2 },
+    bow:{ wave:'square', wave2:'sawtooth', mix:0.5, detune:40, oscLevel:1, breath:0.2, octave:-1, cutoff:400, q:10, bright:5, attack:0.02, release:0.2, glide:0.03, vibRate:11, vibDepth:25 },
+    master:{ bendRange:12, reverbMix:0.15, reverbSize:1.2, delayMix:0 },
+  },
+  '幽靈合唱': {
+    desc:'揮是慢慢浮現的空靈和聲，殘響很長；劈是柔和的鐘聲',
+    strike:{ wave:'sine', octave:0, fmRatio:1, fmIndex:1, fmDecay:1, noise:0, cutoff:3000, envAmt:0.5, attack:0.05, decay:3, release:1.5 },
+    bow:{ wave:'sine', wave2:'sawtooth', mix:0.15, detune:25, oscLevel:1, breath:0.15, octave:0, cutoff:900, q:3, bright:2, attack:0.5, release:2, glide:0.2, vibRate:4.5, vibDepth:10 },
+    master:{ reverbMix:0.7, reverbSize:7, delayMix:0 },
+  },
+  '低音提琴': {
+    desc:'揮是低沉的拉弦，劈像撥奏低音弦',
+    strike:{ wave:'triangle', octave:-1, fmRatio:1, fmIndex:2, fmDecay:0.1, noise:0.2, noiseDecay:0.02, cutoff:1200, q:1.5, envAmt:2.5, decay:1, release:0.3 },
+    bow:{ wave:'sawtooth', wave2:'sawtooth', mix:0.5, detune:6, oscLevel:1, breath:0.08, octave:-2, cutoff:200, q:2, bright:3, attack:0.1, release:0.4, glide:0.06, vibRate:5, vibDepth:8 },
+    master:{ reverbMix:0.3, reverbSize:2.5, delayMix:0 },
+  },
 };
+BUILTIN['金屬劍鳴'].desc = '劈像金屬撞擊、帶長長的鳴響；揮是粗獷的鋸齒波';
+BUILTIN['弓弦'].desc = '揮像拉小提琴，劈像撥弦';
+BUILTIN['玻璃'].desc = '劈像敲玻璃杯，揮是乾淨的長音，帶迴聲';
+BUILTIN['風聲'].desc = '揮幾乎全是氣聲，像揮劍劃破空氣；劈帶沙沙聲';
 
 const LS_CUR = 'musicsword.synth.current', LS_USER = 'musicsword.synth.user';
 
@@ -480,6 +545,7 @@ document.getElementById('start').onclick = e => {
 document.getElementById('midiIn').onchange = e => { const i = midiAccess.inputs.get(e.target.value); if (i) useInput(i); };
 document.getElementById('preset').onchange = e => {
   const v = e.target.value; if (!v) return;
+  document.getElementById('presetDesc').textContent = v.startsWith('b:') ? BUILTIN[v.slice(2)].desc || '' : '';
   loadPreset(v.startsWith('b:') ? BUILTIN[v.slice(2)] : userPresets[v.slice(2)]);
 };
 document.getElementById('savePreset').onclick = () => {
