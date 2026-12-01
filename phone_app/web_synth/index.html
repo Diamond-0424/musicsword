@@ -62,6 +62,8 @@
   <button id="tThrust">試刺</button>
   <button id="tBow">按住試揮</button>
   <button id="panic">全部停止</button>
+  <span class="sep">旋律</span>
+  <button id="bendToggle" title="關掉時不理 Pitch Bend（刺的滑音、前後晃的顫音），音色的自動顫音也一起關掉">滑音／顫音：開</button>
 </section>
 <main>
   <div class="panel" id="p-chord">
@@ -78,18 +80,18 @@
     <div id="slotBox"><span class="hint">表演模式：手腕由左轉到右</span><div id="slotChips" class="chips"></div></div>
   </div>
   <div class="panel" id="p-strike">
-    <h2>劈＝和弦（聲道 1）、刺＝旋律短音（聲道 3）</h2>
-    <p class="hint">劈一次會收到 4 個音（低音＋三和弦），依「刷弦間隔」由低到高錯開，0 就是同時響。TD 會在 120 ms 後送 Note Off，所以「不理 Note Off」打勾才能讓尾音響完。FM 倍率不是整數時會更像金屬。</p>
+    <h2>劈＝和弦（聲道 1）</h2>
+    <p class="hint">劈一次會收到 4 個音（低音＋三和弦），依「刷弦間隔」錯開：下刷由低到高，上刷由高到低（上刷較輕）。0 就是同時響。用力劈時刷得更快、尾音更長，兩者的程度可以分別調整。TD 會在 120 ms 後送 Note Off，所以「不理 Note Off」打勾才能讓尾音響完。FM 倍率不是整數時會更像金屬。</p>
     <div class="params"></div>
   </div>
   <div class="panel" id="p-bow">
-    <h2>揮＝旋律長音（聲道 2）</h2>
-    <p class="hint">持續音。CC11 跟著揮速調整音量，CC1 調整亮度；換格時用滑音。「氣聲」是一層跟著音高走的噪音，調高會像風聲。</p>
+    <h2>揮與刺＝旋律（聲道 2）</h2>
+    <p class="hint">聲音一直跟著手走：CC11、CC1 依揮速與前後移動調整音量和亮度。橫揮比較圓，直揮會依「直揮變尖」「直揮偏向波形 2」變尖（CC71）。換格時用滑音，揮越快滑越快（CC5）。「氣聲」是一層跟著音高走的噪音，調高會像風聲。</p>
     <div class="params"></div>
   </div>
   <div class="panel" id="p-master">
     <h2>總輸出</h2>
-    <p class="hint">刺會送 Pitch Bend，「滑音範圍」決定往上滑幾個半音。</p>
+    <p class="hint">前後移動會送 Pitch Bend：往前推往上滑，往後拉往下滑；揮的時候小幅前後晃就是顫音。兩個方向的範圍分開設定。</p>
     <div class="params"></div>
   </div>
   <div class="panel">
@@ -109,6 +111,9 @@
 // ------------------------------------------------------------ 參數定義
 const SCHEMA = {
   strike: {
+    model:     { t:'sel', l:'發聲方式（FM＝合成；其餘照真樂器的泛音排列，不用 FM 參數）', o:['FM','弦','木琴','顫音琴','鐘','卡林巴'], d:'FM' },
+    damp:      { l:'高泛音衰減（越大越悶、越像木頭）', min:0, max:5, step:0.05, d:0.5 },
+    pluckPos:  { l:'撥弦位置（越靠近 0 越亮、越細）', min:0.03, max:0.5, step:0.01, d:0.15 },
     wave:      { t:'sel', l:'波形', o:['sine','triangle','sawtooth','square'], d:'sine' },
     octave:    { l:'八度', min:-2, max:2, step:1, d:0 },
     fmRatio:   { l:'FM 倍率（金屬感）', min:0.5, max:12, step:0.01, d:3.5 },
@@ -127,29 +132,39 @@ const SCHEMA = {
     strum:     { l:'刷弦間隔（毫秒）', min:0, max:80, step:1, d:15 },
     cutPrev:   { t:'chk', l:'新和弦切掉舊的', d:true },
     velSens:   { l:'力道敏感度', min:0, max:1, step:0.01, d:0.8 },
+    velTail:   { l:'用力時尾音拉長', min:0, max:1, step:0.01, d:0.6 },
+    velStrum:  { l:'用力時刷得更快', min:0, max:1, step:0.01, d:0.7 },
     gain:      { l:'音量', min:0, max:1.5, step:0.01, d:0.7 },
   },
   bow: {
+    timbre:    { t:'sel', l:'樂器泛音（「波形」＝用下面的波形 1／2；其餘照樂器的泛音排列，兩個聲部都用它）', o:['波形','長笛','排笛','單簧管','雙簧管','小號','管風琴','提琴','人聲'], d:'波形' },
+    chiff:     { l:'起音瞬間（吐音氣聲／弓擦聲）', min:0, max:1, step:0.01, d:0 },
     wave:      { t:'sel', l:'波形 1', o:['sine','triangle','sawtooth','square'], d:'sawtooth' },
     wave2:     { t:'sel', l:'波形 2', o:['sine','triangle','sawtooth','square'], d:'square' },
     mix:       { l:'波形 2 比例', min:0, max:1, step:0.01, d:0.3 },
     detune:    { l:'兩聲部錯開（音分）', min:0, max:50, step:0.5, d:10 },
     oscLevel:  { l:'音高成分', min:0, max:1, step:0.01, d:1 },
+    body:      { t:'sel', l:'共鳴箱（琴身的共振峰）', o:['無','小提琴','大提琴','人聲','木管'], d:'無' },
+    bodyAmt:   { l:'共鳴箱強度', min:0, max:1.5, step:0.01, d:1 },
     breath:    { l:'氣聲（噪音）', min:0, max:1, step:0.01, d:0.1 },
     octave:    { l:'八度', min:-2, max:2, step:1, d:-1 },
     cutoff:    { l:'濾波底值（Hz）', min:60, max:12000, log:true, d:500 },
     q:         { l:'共振', min:0.1, max:20, step:0.1, d:1.5 },
     bright:    { l:'CC1 開濾波（八度）', min:0, max:6, step:0.1, d:3.5 },
+    vertSharp: { l:'直揮變尖（八度）', min:0, max:4, step:0.1, d:0.6 },
+    vertMix:   { l:'直揮偏向波形 2', min:0, max:1, step:0.01, d:0.15 },
     exprCurve: { l:'CC11 曲線', min:0.5, max:3, step:0.05, d:1.5 },
     attack:    { l:'起音（秒）', min:0.005, max:2, step:0.005, d:0.08 },
     release:   { l:'釋放（秒）', min:0.02, max:4, step:0.01, d:0.4 },
-    glide:     { l:'換格滑音（秒）', min:0, max:0.6, step:0.005, d:0.06 },
+    glide:     { l:'換格滑音（秒，揮越快越短）', min:0, max:0.6, step:0.005, d:0.06 },
     vibRate:   { l:'顫音速度（Hz）', min:0.1, max:12, step:0.1, d:5.5 },
-    vibDepth:  { l:'顫音深度（音分）', min:0, max:60, step:0.5, d:8 },
+    vibDepth:  { l:'自動顫音深度（音分，spec 定為用手做，預設 0）', min:0, max:60, step:0.5, d:0 },
     gain:      { l:'音量', min:0, max:1.5, step:0.01, d:0.6 },
   },
   master: {
-    bendRange: { l:'滑音範圍（半音）', min:0, max:12, step:1, d:2 },
+    bendRange: { l:'往前推滑音範圍（半音）', min:0, max:12, step:1, d:2 },
+    bendDown:  { l:'往後拉滑音範圍（半音）', min:0, max:12, step:1, d:1 },
+    vibCap:    { l:'揮的時候顫音上限（音分，揮得越快越只剩這麼多）', min:0, max:200, step:5, d:35 },
     reverbMix: { l:'殘響量', min:0, max:1, step:0.01, d:0.3 },
     reverbSize:{ l:'殘響長度（秒）', min:0.3, max:8, step:0.1, d:2.5 },
     delayTime: { l:'迴聲間隔（秒）', min:0.02, max:1.5, step:0.01, d:0.32 },
@@ -162,17 +177,17 @@ const SCHEMA = {
 const BUILTIN = {
   '金屬劍鳴': {
     strike:{ wave:'sine', fmRatio:3.53, fmIndex:6, fmDecay:0.9, noise:0.25, noiseDecay:0.04, cutoff:9000, envAmt:1.5, decay:2.8, release:0.8 },
-    bow:{ wave:'sawtooth', wave2:'square', mix:0.3, detune:12, breath:0.15, octave:-1, cutoff:600, bright:4, vibRate:5, vibDepth:8 },
+    bow:{ wave:'sawtooth', wave2:'square', mix:0.3, detune:12, breath:0.15, octave:-1, cutoff:600, bright:4, vibRate:5, vibDepth:0 },
     master:{ reverbMix:0.35, reverbSize:3, delayMix:0 },
   },
   '弓弦': {
     strike:{ wave:'triangle', fmRatio:1, fmIndex:1.5, fmDecay:0.15, noise:0.1, noiseDecay:0.02, cutoff:3000, envAmt:2.5, decay:0.7, release:0.3 },
-    bow:{ wave:'sawtooth', wave2:'sawtooth', mix:0.5, detune:8, breath:0.05, octave:-1, cutoff:350, q:2, bright:3.5, attack:0.12, release:0.35, vibRate:5.5, vibDepth:12 },
+    bow:{ wave:'sawtooth', wave2:'sawtooth', mix:0.5, detune:8, breath:0.05, octave:-1, cutoff:350, q:2, bright:3.5, attack:0.12, release:0.35, vibRate:5.5, vibDepth:0 },
     master:{ reverbMix:0.3, reverbSize:2.2, delayMix:0 },
   },
   '玻璃': {
     strike:{ wave:'sine', fmRatio:7.11, fmIndex:3, fmDecay:0.3, noise:0, cutoff:12000, envAmt:0.5, decay:3.5, release:1.5 },
-    bow:{ wave:'sine', wave2:'triangle', mix:0.5, detune:4, breath:0, octave:0, cutoff:3000, bright:1, vibRate:4, vibDepth:5, attack:0.25 },
+    bow:{ wave:'sine', wave2:'triangle', mix:0.5, detune:4, breath:0, octave:0, cutoff:3000, bright:1, vibRate:4, vibDepth:0, attack:0.25 },
     master:{ reverbMix:0.5, reverbSize:4.5, delayTime:0.375, delayFb:0.35, delayMix:0.25 },
   },
   '風聲': {
@@ -183,19 +198,19 @@ const BUILTIN = {
   '古箏撥弦': {
     desc:'劈像撥弦，亮、短、有指甲感；揮是柔和的弦音',
     strike:{ wave:'triangle', octave:0, fmRatio:2, fmIndex:2.5, fmDecay:0.25, noise:0.15, noiseDecay:0.01, cutoff:2500, q:2, envAmt:3, decay:1.8, release:0.6 },
-    bow:{ wave:'triangle', wave2:'sine', mix:0.4, detune:6, oscLevel:1, breath:0.05, octave:0, cutoff:900, q:1, bright:2.5, attack:0.15, release:0.5, glide:0.04, vibRate:5, vibDepth:10 },
+    bow:{ wave:'triangle', wave2:'sine', mix:0.4, detune:6, oscLevel:1, breath:0.05, octave:0, cutoff:900, q:1, bright:2.5, attack:0.15, release:0.5, glide:0.04, vibRate:5, vibDepth:0 },
     master:{ reverbMix:0.35, reverbSize:2.5, delayMix:0 },
   },
   '寺廟鐘': {
     desc:'劈像敲大鐘，低沉、很長的餘韻；揮是低音嗡鳴',
     strike:{ wave:'sine', octave:-1, fmRatio:1.4, fmIndex:8, fmDecay:2.5, noise:0.05, noiseDecay:0.02, cutoff:10000, envAmt:1, attack:0.002, decay:7, release:3 },
-    bow:{ wave:'sine', wave2:'sine', mix:0.5, detune:3, oscLevel:1, breath:0.05, octave:-2, cutoff:400, q:1, bright:2, attack:0.6, release:1.5, glide:0.2, vibRate:0.3, vibDepth:3 },
+    bow:{ wave:'sine', wave2:'sine', mix:0.5, detune:3, oscLevel:1, breath:0.05, octave:-2, cutoff:400, q:1, bright:2, attack:0.6, release:1.5, glide:0.2, vibRate:0.3, vibDepth:0 },
     master:{ reverbMix:0.55, reverbSize:6, delayMix:0 },
   },
   '能量劍': {
     desc:'揮是低頻嗡鳴、揮越快越尖；劈像能量撞擊；刺往上滑 7 個半音',
     strike:{ wave:'sawtooth', octave:-1, fmRatio:0.5, fmIndex:10, fmDecay:0.15, noise:0.5, noiseDecay:0.08, cutoff:5000, q:3, envAmt:3, decay:0.6, release:0.3 },
-    bow:{ wave:'sawtooth', wave2:'square', mix:0.5, detune:30, oscLevel:1, breath:0.2, octave:-2, cutoff:300, q:6, bright:5, attack:0.05, release:0.3, glide:0.15, vibRate:9, vibDepth:15 },
+    bow:{ wave:'sawtooth', wave2:'square', mix:0.5, detune:30, oscLevel:1, breath:0.2, octave:-2, cutoff:300, q:6, bright:5, attack:0.05, release:0.3, glide:0.15, vibRate:9, vibDepth:0 },
     master:{ bendRange:7, reverbMix:0.2, reverbSize:1.5, delayMix:0 },
   },
   '戰鼓': {
@@ -207,38 +222,92 @@ const BUILTIN = {
   '合成主奏': {
     desc:'電子音樂風格：劈是有共振的短音，揮是厚實的鋸齒波主奏，帶迴聲',
     strike:{ wave:'square', octave:0, fmRatio:2, fmIndex:0.5, fmDecay:0.2, noise:0, cutoff:2000, q:8, envAmt:4, decay:0.4, release:0.2 },
-    bow:{ wave:'sawtooth', wave2:'sawtooth', mix:0.5, detune:18, oscLevel:1, breath:0, octave:0, cutoff:700, q:5, bright:4, attack:0.02, release:0.3, glide:0.1, vibRate:6, vibDepth:10 },
+    bow:{ wave:'sawtooth', wave2:'sawtooth', mix:0.5, detune:18, oscLevel:1, breath:0, octave:0, cutoff:700, q:5, bright:4, attack:0.02, release:0.3, glide:0.1, vibRate:6, vibDepth:0 },
     master:{ reverbMix:0.25, reverbSize:2, delayTime:0.25, delayFb:0.4, delayMix:0.3 },
   },
   '長笛': {
     desc:'揮像吹笛，帶氣聲；劈像短促的吐音',
     strike:{ wave:'sine', octave:0, fmRatio:2, fmIndex:0.8, fmDecay:0.1, noise:0.3, noiseDecay:0.06, cutoff:4000, envAmt:1, attack:0.01, decay:0.6, release:0.3 },
-    bow:{ wave:'sine', wave2:'triangle', mix:0.3, detune:2, oscLevel:1, breath:0.35, octave:0, cutoff:2500, q:1, bright:1.5, attack:0.1, release:0.3, glide:0.05, vibRate:5, vibDepth:15 },
+    bow:{ wave:'sine', wave2:'triangle', mix:0.3, detune:2, oscLevel:1, breath:0.35, octave:0, cutoff:2500, q:1, bright:1.5, attack:0.1, release:0.3, glide:0.05, vibRate:5, vibDepth:0 },
     master:{ reverbMix:0.35, reverbSize:2.8, delayMix:0 },
   },
   '水晶水滴': {
     desc:'劈像水滴落下，清脆、高音；揮是晶瑩的長音，帶迴聲',
     strike:{ wave:'sine', octave:1, fmRatio:2.76, fmIndex:4, fmDecay:0.08, noise:0, cutoff:8000, envAmt:2, decay:0.35, release:0.3 },
-    bow:{ wave:'sine', wave2:'triangle', mix:0.4, detune:5, oscLevel:1, breath:0.1, octave:1, cutoff:2000, q:1, bright:2, attack:0.3, release:0.8, glide:0.08, vibRate:7, vibDepth:20 },
+    bow:{ wave:'sine', wave2:'triangle', mix:0.4, detune:5, oscLevel:1, breath:0.1, octave:1, cutoff:2000, q:1, bright:2, attack:0.3, release:0.8, glide:0.08, vibRate:7, vibDepth:0 },
     master:{ reverbMix:0.5, reverbSize:4, delayTime:0.28, delayFb:0.55, delayMix:0.35 },
   },
   '電流': {
     desc:'刺耳的電子噪響：劈像放電，揮像高壓電嗡嗡；刺往上滑一個八度',
     strike:{ wave:'square', octave:0, fmRatio:11.3, fmIndex:14, fmDecay:0.2, noise:0.3, noiseDecay:0.04, cutoff:9000, q:6, envAmt:2, decay:0.3, release:0.2 },
-    bow:{ wave:'square', wave2:'sawtooth', mix:0.5, detune:40, oscLevel:1, breath:0.2, octave:-1, cutoff:400, q:10, bright:5, attack:0.02, release:0.2, glide:0.03, vibRate:11, vibDepth:25 },
+    bow:{ wave:'square', wave2:'sawtooth', mix:0.5, detune:40, oscLevel:1, breath:0.2, octave:-1, cutoff:400, q:10, bright:5, attack:0.02, release:0.2, glide:0.03, vibRate:11, vibDepth:0 },
     master:{ bendRange:12, reverbMix:0.15, reverbSize:1.2, delayMix:0 },
   },
   '幽靈合唱': {
     desc:'揮是慢慢浮現的空靈和聲，殘響很長；劈是柔和的鐘聲',
     strike:{ wave:'sine', octave:0, fmRatio:1, fmIndex:1, fmDecay:1, noise:0, cutoff:3000, envAmt:0.5, attack:0.05, decay:3, release:1.5 },
-    bow:{ wave:'sine', wave2:'sawtooth', mix:0.15, detune:25, oscLevel:1, breath:0.15, octave:0, cutoff:900, q:3, bright:2, attack:0.5, release:2, glide:0.2, vibRate:4.5, vibDepth:10 },
+    bow:{ wave:'sine', wave2:'sawtooth', mix:0.15, detune:25, oscLevel:1, breath:0.15, octave:0, cutoff:900, q:3, bright:2, attack:0.5, release:2, glide:0.2, vibRate:4.5, vibDepth:0 },
     master:{ reverbMix:0.7, reverbSize:7, delayMix:0 },
   },
   '低音提琴': {
     desc:'揮是低沉的拉弦，劈像撥奏低音弦',
     strike:{ wave:'triangle', octave:-1, fmRatio:1, fmIndex:2, fmDecay:0.1, noise:0.2, noiseDecay:0.02, cutoff:1200, q:1.5, envAmt:2.5, decay:1, release:0.3 },
-    bow:{ wave:'sawtooth', wave2:'sawtooth', mix:0.5, detune:6, oscLevel:1, breath:0.08, octave:-2, cutoff:200, q:2, bright:3, attack:0.1, release:0.4, glide:0.06, vibRate:5, vibDepth:8 },
+    bow:{ wave:'sawtooth', wave2:'sawtooth', mix:0.5, detune:6, oscLevel:1, breath:0.08, octave:-2, cutoff:200, q:2, bright:3, attack:0.1, release:0.4, glide:0.06, vibRate:5, vibDepth:0 },
     master:{ reverbMix:0.3, reverbSize:2.5, delayMix:0 },
+  },
+  '木吉他': {
+    desc:'劈像刷木吉他的鋼弦，有琴身的溫暖和撥片的顆粒；揮是單簧管，木頭、空心的聲音',
+    strike:{ model:'弦', damp:0.35, pluckPos:0.12, octave:0, noise:0.12, noiseDecay:0.008, cutoff:3200, q:0.7, envAmt:1.6, attack:0.002, decay:3, sustain:0, release:0.25, strum:22, cutPrev:true, velStrum:0.7, velTail:0.5 },
+    bow:{ timbre:'單簧管', chiff:0.15, detune:5, mix:0.5, breath:0.04, octave:-1, body:'木管', bodyAmt:0.7, cutoff:900, q:0.7, bright:2.6, vertSharp:0.5, exprCurve:1.4, attack:0.08, release:0.4, glide:0.06, vibDepth:0 },
+    master:{ bendRange:2, bendDown:1, reverbMix:0.22, reverbSize:1.8, delayMix:0 },
+  },
+  '豎琴': {
+    desc:'劈像撥豎琴，柔和、餘音長，和弦慢慢展開；揮是長笛，帶吐音和氣聲',
+    strike:{ model:'弦', damp:0.2, pluckPos:0.3, octave:0, noise:0.02, noiseDecay:0.006, cutoff:2400, q:0.7, envAmt:1.2, attack:0.003, decay:5, sustain:0, release:1, strum:45, cutPrev:false, velStrum:0.6, velTail:0.5 },
+    bow:{ timbre:'長笛', chiff:0.5, detune:3, mix:0.5, breath:0.22, octave:1, body:'無', bodyAmt:0, cutoff:2500, q:0.7, bright:1.5, vertSharp:0.4, exprCurve:1.3, attack:0.06, release:0.35, glide:0.06, vibDepth:0 },
+    master:{ bendRange:2, bendDown:1, reverbMix:0.45, reverbSize:3.5, delayMix:0 },
+  },
+  '馬林巴': {
+    desc:'劈像敲木琴，溫暖、短、木頭味；揮是雙簧管，帶鼻音',
+    strike:{ model:'木琴', damp:2.5, octave:0, noise:0.06, noiseDecay:0.004, cutoff:7000, q:0.7, envAmt:0.8, attack:0.001, decay:1.3, sustain:0, release:0.3, strum:12, cutPrev:false, velStrum:0.6, velTail:0.6 },
+    bow:{ timbre:'雙簧管', chiff:0.1, detune:4, mix:0.5, breath:0.03, octave:0, body:'木管', bodyAmt:0.8, cutoff:1400, q:0.7, bright:2.2, vertSharp:0.5, exprCurve:1.5, attack:0.06, release:0.3, glide:0.05, vibDepth:0 },
+    master:{ bendRange:2, bendDown:1, reverbMix:0.3, reverbSize:2.2, delayMix:0 },
+  },
+  '顫音琴': {
+    desc:'劈像金屬片的顫音琴，圓潤、長長的金屬餘韻；揮是小號，輕揮悶、用力揮會「叭」地亮起來',
+    strike:{ model:'顫音琴', damp:1.2, octave:0, noise:0.03, noiseDecay:0.004, cutoff:9000, q:0.7, envAmt:0.5, attack:0.001, decay:5, sustain:0, release:1.2, strum:8, cutPrev:false, velStrum:0.5, velTail:0.5 },
+    bow:{ timbre:'小號', chiff:0.05, detune:4, mix:0.5, breath:0.02, octave:0, body:'無', bodyAmt:0, cutoff:450, q:1.2, bright:3.6, vertSharp:0.6, exprCurve:1.8, attack:0.05, release:0.25, glide:0.04, vibDepth:0 },
+    master:{ bendRange:2, bendDown:1, reverbMix:0.4, reverbSize:3, delayTime:0.33, delayFb:0.25, delayMix:0.12 },
+  },
+  '教堂鐘': {
+    desc:'劈像教堂大鐘，帶鐘特有的小三度泛音和很長的嗡鳴；揮是管風琴',
+    strike:{ model:'鐘', damp:0.5, octave:-1, noise:0.04, noiseDecay:0.01, cutoff:12000, q:0.7, envAmt:0.3, attack:0.001, decay:7, sustain:0, release:3, strum:0, cutPrev:false, velStrum:0, velTail:0.4 },
+    bow:{ timbre:'管風琴', chiff:0.08, detune:3, mix:0.5, breath:0.02, octave:-1, body:'無', bodyAmt:0, cutoff:5000, q:0.7, bright:0.8, vertSharp:0.3, exprCurve:1.2, attack:0.04, release:0.5, glide:0.02, vibDepth:0 },
+    master:{ bendRange:2, bendDown:1, reverbMix:0.55, reverbSize:5.5, delayMix:0 },
+  },
+  '卡林巴': {
+    desc:'劈像撥拇指琴的鐵片，清脆、帶一點嗡嗡的共鳴；揮是氣很多的排笛',
+    strike:{ model:'卡林巴', damp:1.8, octave:1, noise:0.05, noiseDecay:0.005, cutoff:6000, q:0.7, envAmt:1, attack:0.001, decay:2.2, sustain:0, release:0.5, strum:30, cutPrev:false, velStrum:0.6, velTail:0.5 },
+    bow:{ timbre:'排笛', chiff:0.7, detune:2, mix:0.5, breath:0.4, octave:1, body:'無', bodyAmt:0, cutoff:3000, q:0.7, bright:1.2, vertSharp:0.4, exprCurve:1.3, attack:0.05, release:0.3, glide:0.03, vibDepth:0 },
+    master:{ bendRange:2, bendDown:1, reverbMix:0.3, reverbSize:2, delayMix:0 },
+  },
+  '小提琴': {
+    desc:'揮像拉小提琴，有琴身共鳴與弓毛的沙沙聲，揮越快越亮；劈是撥奏（pizzicato）',
+    strike:{ model:'弦', damp:1.2, pluckPos:0.2, octave:0, noise:0.05, noiseDecay:0.006, cutoff:2500, q:0.7, envAmt:1.5, attack:0.002, decay:0.7, sustain:0, release:0.2, strum:18, cutPrev:true, velStrum:0.7, velTail:0.6 },
+    bow:{ timbre:'提琴', chiff:0.3, detune:7, mix:0.5, breath:0.07, octave:0, body:'小提琴', bodyAmt:1.1, cutoff:800, q:0.7, bright:3, vertSharp:0.6, exprCurve:1.6, attack:0.09, release:0.35, glide:0.07, vibDepth:0 },
+    master:{ bendRange:2, bendDown:1, reverbMix:0.3, reverbSize:2.4, delayMix:0 },
+  },
+  '大提琴': {
+    desc:'揮像大提琴，低沉溫暖、琴身厚實；劈是低音撥奏',
+    strike:{ model:'弦', damp:1, pluckPos:0.2, octave:-1, noise:0.06, noiseDecay:0.008, cutoff:1500, q:0.7, envAmt:1.5, attack:0.002, decay:1.2, sustain:0, release:0.3, strum:24, cutPrev:true, velStrum:0.7, velTail:0.6 },
+    bow:{ timbre:'提琴', chiff:0.3, detune:6, mix:0.5, breath:0.07, octave:-1, body:'大提琴', bodyAmt:1.1, cutoff:450, q:0.7, bright:3, vertSharp:0.5, exprCurve:1.6, attack:0.12, release:0.45, glide:0.08, vibDepth:0 },
+    master:{ bendRange:2, bendDown:1, reverbMix:0.3, reverbSize:2.6, delayMix:0 },
+  },
+  '人聲合唱': {
+    desc:'揮像一群人唱「啊」，揮越快越亮；劈是柔和的撥弦',
+    strike:{ model:'弦', damp:0.6, pluckPos:0.25, octave:0, noise:0.02, noiseDecay:0.006, cutoff:2200, q:0.7, envAmt:1, attack:0.004, decay:3, sustain:0, release:0.8, strum:35, cutPrev:false, velStrum:0.6, velTail:0.5 },
+    bow:{ timbre:'人聲', chiff:0, detune:16, mix:0.5, breath:0.08, octave:0, body:'人聲', bodyAmt:1.3, cutoff:2500, q:0.7, bright:1.2, vertSharp:0.4, exprCurve:1.4, attack:0.3, release:0.8, glide:0.1, vibDepth:0 },
+    master:{ bendRange:2, bendDown:1, reverbMix:0.5, reverbSize:4, delayMix:0 },
   },
 };
 BUILTIN['金屬劍鳴'].desc = '劈像金屬撞擊、帶長長的鳴響；揮是粗獷的鋸齒波';
@@ -332,7 +401,11 @@ function loadPreset(over) {
 let ac = null, noiseBuf, bus = {}, fx = {}, bend = {}, lfo;
 const strikeVoices = [];
 let bowV = null;
-const cc = { 1: { 1: 0, 11: 0 }, 2: { 1: 0, 11: 0 } };
+// ch2：CC11 音量、CC1 亮度、CC71 橫揮(0)／直揮(127) 音色、CC5 換格滑音倍率（64＝音色原本的滑音時間）、
+// CC77 揮的成分（127＝揮到底，Pitch Bend 只剩「揮的時候顫音上限」內的小幅顫音）
+const cc = { 1: { 1: 0, 11: 0 }, 2: { 1: 0, 5: 64, 11: 0, 71: 0, 77: 0 } };
+const rawBend = { 1: 0, 2: 0, 3: 0 };
+let bendOn = localStorage.getItem('musicsword.synth.bendOn') !== '0';   // 滑音／顫音開關
 const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
 const NOTE = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const nname = n => NOTE[n % 12] + (Math.floor(n / 12) - 1);
@@ -375,23 +448,90 @@ function makeReverb() {
   fx.conv.buffer = buf;
 }
 
+// 真樂器的泛音表：[頻率倍數, 音量]
+const MODES = {
+  // 弦：整數倍泛音，撥的位置決定哪些泛音弱（|sin(nπx)|/n），再加一點鋼弦的不和諧度
+  '弦': p => Array.from({ length: 16 }, (_, i) => { const n = i + 1, x = p.pluckPos;
+    return [n * Math.sqrt(1 + 0.00012 * n * n), Math.abs(Math.sin(n * Math.PI * x)) / n / Math.sin(Math.PI * x)]; }),
+  '木琴': () => [[1, 1], [3.93, 0.3], [9.4, 0.08], [16.7, 0.02]],          // 馬林巴的音條調成 1：4：10 左右
+  '顫音琴': () => [[1, 1], [4, 0.25], [10, 0.06], [2.76, 0.03]],
+  // 鐘：嗡音（低八度）、基音、小三度、五度、八度…，小三度是鐘的招牌
+  '鐘': () => [[0.5, 0.7], [1, 1], [1.19, 0.6], [1.5, 0.35], [2, 0.5], [2.52, 0.2], [2.98, 0.15], [4.07, 0.08], [5.3, 0.04]],
+  '卡林巴': () => [[1, 1], [5.95, 0.22], [12.6, 0.05], [2.01, 0.03]],
+};
+// 旋律的樂器泛音：第 1、2、3…個泛音的音量
+const TIMBRES = {
+  '長笛': [1, 0.22, 0.1, 0.04, 0.025, 0.01],
+  '排笛': [1, 0.06, 0.12, 0.02, 0.03],
+  '單簧管': [1, 0.02, 0.75, 0.02, 0.5, 0.02, 0.35, 0.02, 0.22, 0.01, 0.13, 0, 0.08, 0, 0.05],   // 幾乎只有奇數泛音，木頭、空心的聲音
+  '雙簧管': [0.45, 0.9, 1, 0.8, 0.6, 0.5, 0.36, 0.3, 0.2, 0.15, 0.11, 0.08, 0.06],          // 基音弱、2–5 泛音強，鼻音
+  '小號': [1, 0.95, 0.85, 0.75, 0.62, 0.52, 0.42, 0.34, 0.27, 0.22, 0.18, 0.14, 0.11, 0.09, 0.07, 0.05, 0.04, 0.03],
+  '管風琴': [1, 0.75, 0.55, 0.5, 0, 0.35, 0, 0.3, 0, 0.12, 0, 0.1],                       // 8'、4'、2 2/3'、2' 音栓
+  '提琴': Array.from({ length: 30 }, (_, i) => Math.pow(i + 1, -0.85) * (i % 6 === 5 ? 0.5 : 1)),
+  '人聲': Array.from({ length: 30 }, (_, i) => 1 / (i + 1)),
+};
+const waveCache = {};
+function timbreWave(name) {
+  if (!waveCache[name]) {
+    const h = TIMBRES[name], re = new Float32Array(h.length + 1), im = new Float32Array(h.length + 1);
+    h.forEach((a, i) => { im[i + 1] = a; });
+    waveCache[name] = ac.createPeriodicWave(re, im);
+  }
+  return waveCache[name];
+}
+function setBowWaves(v, p) {
+  if (TIMBRES[p.timbre]) {
+    if (v.timbre !== p.timbre) { const w = timbreWave(p.timbre); v.o1.setPeriodicWave(w); v.o2.setPeriodicWave(w); v.timbre = p.timbre; }
+  } else {
+    if (v.timbre || v.o1.type !== p.wave) v.o1.type = p.wave;
+    if (v.timbre || v.o2.type !== p.wave2) v.o2.type = p.wave2;
+    v.timbre = null;
+  }
+}
+// 共鳴箱：三個共振峰 [頻率 Hz, 增益 dB, Q]
+const BODIES = {
+  '無': [[300, 0, 1], [1000, 0, 1], [3000, 0, 1]],
+  '小提琴': [[290, 7, 2.5], [540, 6, 3], [2600, 7, 1.4]],
+  '大提琴': [[105, 6, 2.5], [220, 7, 2.5], [1500, 5, 1.4]],
+  '人聲': [[730, 12, 5], [1150, 9, 6], [2600, 6, 6]],       // 「啊」的三個共振峰
+  '木管': [[500, 4, 2], [1500, 5, 2.5], [3200, 3, 2]],
+};
+
 // 劈／刺：每個 Note On 一個聲部
 function strikeOn(note, vel, ch = 1, t0 = 0) {
   const p = P.strike, t = Math.max(ac.currentTime, t0), f = mtof(note + 12 * p.octave);
+  const tail = (1 - p.velTail) + p.velTail * 2 * vel / 127;   // 力道 64 左右維持原長度，用力最多約兩倍、輕輕的變短
+  const decay = p.decay * tail;
   const amp = p.gain * ((1 - p.velSens) + p.velSens * vel / 127) * (ch === 1 ? 0.3 : 0.5);   // 和弦 4 個音一起響，單音調小
   const out = ac.createGain(); out.gain.value = 0;
   const filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.Q.value = p.q;
   filt.frequency.setValueAtTime(Math.min(18000, p.cutoff * Math.pow(2, p.envAmt * vel / 127)), t);
-  filt.frequency.setTargetAtTime(p.cutoff, t + p.attack, p.decay / 4);
+  filt.frequency.setTargetAtTime(p.cutoff, t + p.attack, decay / 4);
   filt.connect(out).connect(bus.strike);
 
-  const car = ac.createOscillator(); car.type = p.wave; car.frequency.value = f;
-  const mod = ac.createOscillator(); mod.frequency.value = f * p.fmRatio;
-  const mg = ac.createGain(); mg.gain.setValueAtTime(f * p.fmIndex, t); mg.gain.setTargetAtTime(0, t, p.fmDecay / 3);
-  mod.connect(mg).connect(car.frequency);
-  bend[ch].connect(car.detune); bend[ch].connect(mod.detune);
-  car.connect(filt);
-  const srcs = [car, mod];
+  const oscs = [];
+  if (!MODES[p.model]) {
+    const car = ac.createOscillator(); car.type = p.wave; car.frequency.value = f;
+    const mod = ac.createOscillator(); mod.frequency.value = f * p.fmRatio;
+    const mg = ac.createGain(); mg.gain.setValueAtTime(f * p.fmIndex, t); mg.gain.setTargetAtTime(0, t, p.fmDecay / 3);
+    mod.connect(mg).connect(car.frequency);
+    car.connect(filt); oscs.push(car, mod);
+  } else {
+    // 照真樂器的泛音排列：每個泛音一個正弦波各自衰減，越高的掉得越快（damp）；力道越大，高泛音越多
+    const pg = ac.createGain(); pg.gain.value = 0.5; pg.connect(filt);
+    for (const [ratio, a] of MODES[p.model](p)) {
+      const pf = f * ratio; if (pf > 16000) continue;
+      const o = ac.createOscillator(); o.frequency.value = pf;
+      const pd = decay / (1 + p.damp * Math.max(0, ratio - 1) * 0.35);
+      const lvl = a * (ratio > 1.05 ? 0.4 + 0.6 * vel / 127 : 1);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lvl, t + p.attack); g.gain.setTargetAtTime(0, t + p.attack, pd / 4);
+      o.connect(g).connect(pg); oscs.push(o);
+    }
+  }
+  for (const o of oscs) bend[ch].connect(o.detune);
+  const car = oscs[0];
+  const srcs = oscs.slice();
   if (p.noise > 0) {
     const ns = ac.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true;
     const ng = ac.createGain(); ng.gain.setValueAtTime(p.noise * 1.5, t); ng.gain.setTargetAtTime(0, t, p.noiseDecay / 3);
@@ -399,50 +539,61 @@ function strikeOn(note, vel, ch = 1, t0 = 0) {
   }
   out.gain.setValueAtTime(0, t);
   out.gain.linearRampToValueAtTime(amp, t + p.attack);
-  out.gain.setTargetAtTime(amp * p.sustain, t + p.attack, p.decay / 4);
-  car.start(t); mod.start(t);
-  const v = { note, ch, out, srcs, car, mod, released: false };
-  car.onended = () => { try { bend[ch].disconnect(car.detune); bend[ch].disconnect(mod.detune); } catch (e) {} out.disconnect(); const i = strikeVoices.indexOf(v); if (i >= 0) strikeVoices.splice(i, 1); };
+  out.gain.setTargetAtTime(amp * p.sustain, t + p.attack, decay / 4);
+  for (const o of oscs) o.start(t);
+  const v = { note, ch, out, srcs, tail, released: false };
+  car.onended = () => { for (const o of oscs) try { bend[ch].disconnect(o.detune); } catch (e) {} out.disconnect(); const i = strikeVoices.indexOf(v); if (i >= 0) strikeVoices.splice(i, 1); };
   strikeVoices.push(v);
-  if (p.oneshot) strikeRelease(v, t + p.attack + p.decay);
+  if (p.oneshot) strikeRelease(v, t + p.attack + decay);
   if (strikeVoices.length > 24) strikeRelease(strikeVoices[0], t, 0.02, true);
 }
 function strikeRelease(v, when, rel, force) {
   if (v.released && !force) return; v.released = true;
-  rel = rel ?? P.strike.release;
+  rel = rel ?? P.strike.release * (v.tail || 1);
   hold(v.out.gain, when); v.out.gain.setTargetAtTime(0, when, rel / 4);
   for (const s of v.srcs) s.stop(when + rel * 1.5 + 0.05);
 }
 
 // 揮：單聲部，換音用滑音
 function exprGain(c) { return Math.pow(c / 127, P.bow.exprCurve); }
-function bowCutoff() { return Math.min(18000, P.bow.cutoff * Math.pow(2, P.bow.bright * cc[2][1] / 127)); }
+function bowCutoff() { return Math.min(18000, P.bow.cutoff * Math.pow(2, P.bow.bright * cc[2][1] / 127 + P.bow.vertSharp * cc[2][71] / 127)); }
+function bowMix() { return Math.min(1, P.bow.mix + P.bow.vertMix * cc[2][71] / 127); }   // 直揮把波形 2 調多
+function setBowMix(v, t, tc) { const m = bowMix(); v.g1.gain.setTargetAtTime((1 - m) * P.bow.oscLevel, t, tc); v.g2.gain.setTargetAtTime(m * P.bow.oscLevel, t, tc); }
 function bowOn(note) {
   const p = P.bow, t = ac.currentTime, f = mtof(note + 12 * p.octave);
   if (bowV && !bowV.released) {
-    for (const o of [bowV.o1, bowV.o2]) p.glide > 0 ? o.frequency.setTargetAtTime(f, t, p.glide / 3) : o.frequency.setValueAtTime(f, t);
-    bowV.bp.frequency.setTargetAtTime(f * 2, t, Math.max(0.005, p.glide / 3));
+    const gl = p.glide * cc[2][5] / 64;   // TD 依揮的速度送 CC5：揮越快滑越快
+    for (const o of [bowV.o1, bowV.o2]) gl > 0 ? o.frequency.setTargetAtTime(f, t, gl / 3) : o.frequency.setValueAtTime(f, t);
+    bowV.bp.frequency.setTargetAtTime(f * 2, t, Math.max(0.005, gl / 3));
     bowV.note = note; return;
   }
   const o1 = ac.createOscillator(), o2 = ac.createOscillator();
   o1.type = p.wave; o2.type = p.wave2; o1.frequency.value = o2.frequency.value = f;
   o1.detune.value = -p.detune / 2; o2.detune.value = p.detune / 2;
   const g1 = ac.createGain(), g2 = ac.createGain();
-  g1.gain.value = (1 - p.mix) * p.oscLevel; g2.gain.value = p.mix * p.oscLevel;
+  g1.gain.value = (1 - bowMix()) * p.oscLevel; g2.gain.value = bowMix() * p.oscLevel;
   const filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.Q.value = p.q; filt.frequency.value = bowCutoff();
   o1.connect(g1).connect(filt); o2.connect(g2).connect(filt);
   for (const o of [o1, o2]) bend[2].connect(o.detune);
-  const vib = ac.createGain(); vib.gain.value = p.vibDepth; lfo.connect(vib); vib.connect(o1.detune); vib.connect(o2.detune);
+  const vib = ac.createGain(); vib.gain.value = bendOn ? p.vibDepth : 0; lfo.connect(vib); vib.connect(o1.detune); vib.connect(o2.detune);
   const ns = ac.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true;
   const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 3; bp.frequency.value = f * 2;
   const ng = ac.createGain(); ng.gain.value = p.breath * 2.5;
   ns.connect(bp).connect(ng).connect(filt);
   const amp = ac.createGain(), expr = ac.createGain();
   expr.gain.value = exprGain(cc[2][11]);
-  filt.connect(amp).connect(expr).connect(bus.bow);
+  const peaks = BODIES['無'].map(() => { const b = ac.createBiquadFilter(); b.type = 'peaking'; b.gain.value = 0; return b; });
+  let node = filt; for (const b of peaks) node = node.connect(b);
+  node.connect(amp).connect(expr).connect(bus.bow);
   amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(1, t + p.attack);
+  if (p.chiff > 0) {   // 起音瞬間的一小段噪音：長笛的吐音、提琴的弓擦
+    const cs = ac.createBufferSource(); cs.buffer = noiseBuf;
+    const cb = ac.createBiquadFilter(); cb.type = 'bandpass'; cb.Q.value = 1.5; cb.frequency.value = Math.min(9000, f * 3);
+    const cg = ac.createGain(); cg.gain.setValueAtTime(p.chiff * 1.2, t); cg.gain.setTargetAtTime(0, t + 0.01, 0.035);
+    cs.connect(cb).connect(cg).connect(expr); cs.start(t, Math.random() * 1.5); cs.stop(t + 0.3);
+  }
   o1.start(t); o2.start(t); ns.start(t, Math.random() * 1.5);
-  bowV = { note, o1, o2, g1, g2, filt, vib, ns, bp, ng, amp, expr, released: false };
+  bowV = { note, o1, o2, g1, g2, filt, peaks, vib, ns, bp, ng, amp, expr, released: false };
   const v = bowV;
   o1.onended = () => { try { bend[2].disconnect(o1.detune); bend[2].disconnect(o2.detune); lfo.disconnect(vib); } catch (e) {} expr.disconnect(); };
   applyBowLive();
@@ -460,14 +611,15 @@ function applyBowLive() {
   bus.bow.gain.setTargetAtTime(p.gain * 0.5, t, 0.02);
   bus.strike.gain.setTargetAtTime(1, t, 0.02);
   const v = bowV; if (!v) return;
-  if (v.o1.type !== p.wave) v.o1.type = p.wave;
-  if (v.o2.type !== p.wave2) v.o2.type = p.wave2;
+  setBowWaves(v, p);
   v.o1.detune.setTargetAtTime(-p.detune / 2, t, 0.02); v.o2.detune.setTargetAtTime(p.detune / 2, t, 0.02);
-  v.g1.gain.setTargetAtTime((1 - p.mix) * p.oscLevel, t, 0.02);
-  v.g2.gain.setTargetAtTime(p.mix * p.oscLevel, t, 0.02);
+  setBowMix(v, t, 0.02);
   v.ng.gain.setTargetAtTime(p.breath * 2.5, t, 0.02);
-  v.vib.gain.setTargetAtTime(p.vibDepth, t, 0.02);
+  v.vib.gain.setTargetAtTime(bendOn ? p.vibDepth : 0, t, 0.02);
   v.filt.Q.setTargetAtTime(p.q, t, 0.02);
+  (BODIES[p.body] || BODIES['無']).forEach(([fr, db, q], i) => {
+    v.peaks[i].frequency.setTargetAtTime(fr, t, 0.02); v.peaks[i].Q.setTargetAtTime(q, t, 0.02); v.peaks[i].gain.setTargetAtTime(db * p.bodyAmt, t, 0.02);
+  });
   v.filt.frequency.setTargetAtTime(bowCutoff(), t, 0.02);
   const f = mtof(v.note + 12 * p.octave);
   v.o1.frequency.setTargetAtTime(f, t, 0.02); v.o2.frequency.setTargetAtTime(f, t, 0.02);
@@ -506,7 +658,8 @@ function onMidi(data) {
         if (P.strike.cutPrev) for (const v of strikeVoices) if (v.ch === 1) strikeRelease(v, t, 0.06, true);
       } else chordIdx++;
       lastChordOn = now;
-      strikeOn(d1, d2, 1, t + chordIdx * P.strike.strum / 1000);
+      const strum = P.strike.strum * (1 + P.strike.velStrum * (1 - 2 * d2 / 127));   // 用力刷得快、輕輕刷得慢
+      strikeOn(d1, d2, 1, t + chordIdx * Math.max(0, strum) / 1000);
     } else if (isOff && !P.strike.oneshot) for (const v of strikeVoices) if (v.ch === 1 && v.note === d1) strikeRelease(v, t);
   } else if (ch === 3) {   // 刺＝旋律短音
     if (isOn) strikeOn(d1, d2, 3);
@@ -516,12 +669,20 @@ function onMidi(data) {
     else if (isOff && bowV && bowV.note === d1) bowRelease(bowV);
     else if (type === 0xB0 && d1 === 11 && bowV) bowV.expr.gain.setTargetAtTime(exprGain(d2), t, 0.015);
     else if (type === 0xB0 && d1 === 1 && bowV) bowV.filt.frequency.setTargetAtTime(bowCutoff(), t, 0.015);
+    else if (type === 0xB0 && d1 === 71 && bowV) { bowV.filt.frequency.setTargetAtTime(bowCutoff(), t, 0.03); setBowMix(bowV, t, 0.03); }
   }
   if (type === 0xB0 && (d1 === 123 || d1 === 120)) allOff(ch);
-  if (type === 0xE0 && bend[ch]) {
-    const b = ((d2 << 7) | d1) - 8192;
-    bend[ch].offset.setTargetAtTime(b / 8192 * P.master.bendRange * 100, t, 0.005);
-  }
+  if (type === 0xE0 && bend[ch]) { rawBend[ch] = ((d2 << 7) | d1) - 8192; applyBend(ch, t); }
+  if (type === 0xB0 && ch === 2 && d1 === 77) applyBend(2, t);
+}
+// 刻意刺的時候照音色的滑音範圍；揮的時候把音高限制在原本的音附近，只留小幅顫音，再稍微平滑掉抖動
+function applyBend(ch, t) {
+  if (!bendOn || !bend[ch]) return;
+  const b = rawBend[ch];
+  const full = b >= 0 ? b / 8191 * P.master.bendRange * 100 : b / 8192 * P.master.bendDown * 100;
+  const w = ch === 2 ? cc[2][77] / 127 : 0, cap = P.master.vibCap;
+  const cents = full * (1 - w) + Math.max(-cap, Math.min(cap, full)) * w;
+  bend[ch].offset.setTargetAtTime(cents, t, 0.005 + 0.025 * w);
 }
 
 let midiAccess = null, curInput = null;
@@ -555,14 +716,15 @@ function testStrike() {
   for (const n of notes) fake(0x90, n, 100);
   setTimeout(() => { for (const n of notes) fake(0x80, n, 0); }, 120);
 }
-function testThrust() {
-  fake(0x92, 72, 100); const t0 = performance.now();
+function testThrust() {   // 模擬往前推一下：旋律出聲、往上滑，推完一起收掉（spec.md 第 2 節）
+  if (bowTest) return;
+  fake(0xB1, 71, 0); fake(0xB1, 11, 70); fake(0xB1, 1, 70); fake(0x91, 72, 90); const t0 = performance.now();
   const iv = setInterval(() => {
-    const t = performance.now() - t0, v = t < 120 ? t / 120 : t < 520 ? 1 - (t - 120) / 400 : 0;
-    const b = 8192 + Math.round(v * 8191); fake(0xE2, b & 127, b >> 7);
-    if (t >= 520) { clearInterval(iv); fake(0xE2, 0, 64); }
+    const t = performance.now() - t0, v = t < 150 ? t / 150 : t < 400 ? 1 - (t - 150) / 250 : 0;
+    const b = 8192 + Math.round(v * 8191); fake(0xE1, b & 127, b >> 7);
+    fake(0xB1, 11, Math.round(20 + 80 * v));
+    if (t >= 400) { clearInterval(iv); fake(0xE1, 0, 64); fake(0xB1, 11, 0); fake(0x81, 72, 0); }
   }, 15);
-  setTimeout(() => fake(0x82, 72, 0), 600);
 }
 let bowTest = null;
 function bowDown() {
@@ -672,6 +834,12 @@ document.getElementById('importPreset').onchange = async e => {
   e.target.value = '';
 };
 document.getElementById('tStrike').onclick = testStrike;
+function renderBend() { const b = $('bendToggle'); b.textContent = '滑音／顫音：' + (bendOn ? '開' : '關'); b.classList.toggle('on', bendOn); }
+$('bendToggle').onclick = () => {
+  bendOn = !bendOn; localStorage.setItem('musicsword.synth.bendOn', bendOn ? '1' : '0'); renderBend();
+  if (ac) { for (const ch in bend) bend[ch].offset.setTargetAtTime(0, ac.currentTime, 0.01); applyBowLive(); }
+};
+renderBend();
 document.getElementById('tThrust').onclick = testThrust;
 const tb = document.getElementById('tBow');
 tb.onpointerdown = bowDown; tb.onpointerup = tb.onpointerleave = bowUp;

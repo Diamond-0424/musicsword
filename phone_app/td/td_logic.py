@@ -1,7 +1,8 @@
 # Musicsword 動作判斷（TouchDesigner 版）：/project1/logic_src 這個 Text DAT 同步讀這個檔案，
 # /project1/oscin_dat（OSC In DAT）每則訊息呼叫 onReceiveOSC，/project1/logic（Execute DAT）每一格呼叫 onFrameStart。
 # 規則同 td_surge_guide.html 第 3–5 節，也跟手機 App 的 SwordEngine 一致：
-#   仰角 → 五聲音階；劈 → ch1 Note；揮 → ch2 Note＋CC11/CC1；刺 → Pitch Bend；停 → CC11 淡出＋Note Off；
+#   劈 → ch1 刷和弦（唯一的觸發式動作）；其餘都是連續控制（spec.md 第 2 節）：
+#   旋律 ch2 的音量＝轉速＋前後移動速度，仰角選音、換音滑過去，前後速度 → Pitch Bend（刺／顫音），橫揮直揮 → CC71 音色；
 #   按鈕短按換音組、長按全部重來。同時把 /led/* 回傳給劍柄（手機）。
 # 改這個檔案存檔後，TouchDesigner 會自動重新載入（狀態會歸零）。
 import json
@@ -17,10 +18,17 @@ MIDI_ROUTE = 'bridge'
 # strike：靜止時劈的門檻（線性加速度，單位 g）；strike_bow：揮動中的門檻。揮的時候劍身本來就有很大的加速度，
 # 門檻跟靜止時一樣的話，揮一下就會連帶觸發好幾次劈（11/28 紀錄：291 次劈裡大多是揮動中力道 40–46 的誤判）。
 # roll_range：表演模式手腕左右各轉幾度用來選和弦；roll_sign：左右顛倒時改成 -1.0
-CFG = dict(strike=2.4, strike_bow=3.4, thrust=1.2, share=0.75, swing_on=2.0, still=0.6, cc_scale=16.0, vel_scale=22.0,
+# dead：旋律的靜音區（轉速 rad/s，加上前後速度換算後），低於它完全安靜；thrust_k：前後速度 1 m/s 算成多少轉速；
+# vf_full：前後速度多少 m/s 算滑到底（往前＝音色的滑音範圍，往後＝往下的範圍）；vf_tau／vf_rest：速度估計的遺忘時間（秒，加速中／沒在加速）；
+# cent_r：手腕到手機的距離估計（m），用來扣掉揮動的向心加速度；acc_dead：劍身方向小於這個加速度（g）不積分；off_ms：音量歸零多久才放掉音；
+# vib_from／vib_span：揮速從多少開始、再加多少時，滑音只剩快速來回的部分；vib_tau：多慢的變化算偏移（秒）；
+# bend_dead：前後速度（m/s）低於它不滑音；bend_dead_swing：揮到底時這個門檻再加多少（揮的時候雜訊大，不加的話音高會亂抖）；
+# up_rate：劈的瞬間仰角每秒往上變多少度以上算上刷，其餘（往下、橫劈）都算下刷
+CFG = dict(strike=2.4, strike_bow=3.4, thrust=1.2, share=0.75, dead=0.3, thrust_k=4.0, vf_full=1.2, vf_tau=0.4, vf_rest=0.1, cent_r=0.25, vib_tau=0.12, bend_dead=0.15, bend_dead_swing=0.2, vib_from=0.8, vib_span=1.5,
+           acc_dead=0.04, off_ms=80, up_rate=40.0, cc_scale=16.0, vel_scale=22.0,
            elev=60.0, roll_range=45.0, roll_sign=1.0)
 
-# 規格見 repo 根目錄 spec.md：劈＝刷和弦（ch1），揮＝旋律長音（ch2），刺＝旋律短音往上滑（ch3，揮的時候改滑 ch2）
+# 規格見 repo 根目錄 spec.md：劈＝刷和弦（ch1），揮與刺都是旋律（ch2）；ch3 不再使用，只在全部停止時清掉
 CH_CHORD, CH_BOW, CH_THRUST = 1, 2, 3
 KEYS = [('C 大調', 60, 'major'), ('A 小調', 57, 'minor'), ('D 大調', 62, 'major')]
 SCALE = dict(major=[0, 2, 4, 5, 7, 9, 11], minor=[0, 2, 3, 5, 7, 8, 10])   # 順階和弦用
@@ -30,8 +38,8 @@ ROLL_SLOTS = [1, 3, 0, 4, 5]   # 表演模式：手腕由左到右 ii IV I V vi�
 DEFAULT_PROG = [0, 4, 5, 3]    # 路人模式預設 I–V–vi–IV（C 大調是 C–G–Am–F）
 NAMES = 'C C# D D# E F F# G G# A A# B'.split()
 
-S = dict(idx=5, key=0, mode='public', prog=list(DEFAULT_PROG), pi=0, slot=2, last_state=0.0, speed=0.0, bowing=False, bow_note=-1, last_cc=0, still_since=-1.0, fade_start=-1.0,
-         fade_from=0, refract=0.0, bend_start=-1.0, last_bend=8192, pending=[], btn=0, press_t=-1.0,
+S = dict(idx=5, key=0, mode='public', prog=list(DEFAULT_PROG), pi=0, slot=2, last_state=0.0, speed=0.0, bowing=False, bow_note=-1, last_cc=0,
+         zero_since=-1.0, vert=0.0, bend_max=0.0, last_vert=-1, last_glide=-1, last_vibw=-1, refract=0.0, last_bend=8192, pending=[], btn=0, press_t=-1.0,
          long_fired=False, grav=[0.0, 0.0, 1.0], frames=0, midi=0, leds=0,
          action='—', actions=[], err='', last_status=0.0, chan_names=[])
 STATUS = os.path.join(project.folder, 'td_live.txt')
@@ -45,7 +53,9 @@ def _now():
 # oscin_dat（OSC In DAT）每收到「一則」訊息就呼叫 onReceiveOSC。
 # 不用 OSC In CHOP 判斷，是因為 CHOP 每格只留最後一個值：Wi-Fi 常把封包一批一批送到，
 # 只有 30 ms 的「劈」尖峰會被同一批後面的封包蓋掉。
-IN = dict(angle=[0.0, 0.0], gyro=[0.0, 0.0, 0.0], acc=[0.0, 0.0, 1.0], btn=0.0, n=0, btn_events=[])
+IN = dict(angle=[0.0, 0.0], gyro=[0.0, 0.0, 0.0], acc=[0.0, 0.0, 1.0], btn=0.0, n=0, btn_events=[],
+          vf=0.0, vf_lp=0.0, erate=0.0, epeak=0.0)   # vf：前後速度 m/s（往前為正）；erate：仰角變化 °/s；epeak：最近最大的 erate（判斷上刷下刷）
+DT = 0.01   # 手機每 10 ms 送一批，Wi-Fi 會一批一批到，所以照則數算時間，不用收到的時刻
 PEAK = dict(lin=[0.0, 0.0, 0.0], lm=0.0, thrust=False)  # 這一格裡最強的一下
 
 
@@ -57,6 +67,14 @@ def _feed_acc(acc):
     for i in (1, 2):
         g[i] += (acc[i] - g[i]) * 0.05
     m = math.sqrt(sum(x * x for x in cur))
+    # 前後速度：劍身方向的加速度積分，加上遺忘，避免誤差越積越大。往前推是正、往後拉是負，小幅前後晃就是來回擺動
+    # 揮的時候手腕是圓心，劍柄會受到往後（-x）的向心加速度 ω²r，不扣掉的話每次快揮都會被當成往後拉
+    w = IN['gyro']
+    ax = cur[0] + (w[1] * w[1] + w[2] * w[2]) * CFG['cent_r'] / 9.81
+    ax = ax if abs(ax) > CFG['acc_dead'] else 0.0
+    # 手沒在加速（推完、拉完）時遺忘得快一點，刺完音高才會馬上回來，不會往下沉一段
+    IN['vf'] = (IN['vf'] + ax * 9.81 * DT) * math.exp(-DT / (CFG['vf_tau'] if ax else CFG['vf_rest']))
+    IN['vf_lp'] += (IN['vf'] - IN['vf_lp']) * (DT / CFG['vib_tau'])   # 前後速度的慢變化，揮的時候要濾掉
     is_thrust = cur[0] > CFG['thrust'] and cur[0] / max(m, 1e-3) >= CFG['share']
     if (is_thrust and not PEAK['thrust']) or (is_thrust == PEAK['thrust'] and m > PEAK['lm']):
         PEAK.update(lin=cur, lm=m, thrust=is_thrust)
@@ -67,6 +85,8 @@ def _on_osc(address, args):
     IN['n'] += 1
     a = address.rstrip('/')
     if a == '/sword/angle' and len(vals) >= 2:
+        er = (vals[0] - IN['angle'][0]) / DT
+        IN['erate'] += (er - IN['erate']) * 0.3
         IN['angle'] = vals[:2]
     elif a == '/sword/gyro' and len(vals) >= 3:
         IN['gyro'] = vals[:3]
@@ -202,8 +222,21 @@ def _hue(n):
     return min(1.0, max(0.0, (n - _key()[1]) / 24.0))
 
 
-def _cc_of(sp):
-    return max(0, min(127, int(round(sp * CFG['cc_scale']))))
+def _cc_of(level):
+    return max(0, min(127, int(round((level - CFG['dead']) * CFG['cc_scale']))))
+
+
+def _send_vert():
+    v = int(round(S['vert'] * 127))
+    if abs(v - S['last_vert']) >= 3:
+        _cc(CH_BOW, 71, v); S['last_vert'] = v
+
+
+def _send_glide(sp):
+    '''CC5：換格滑音的倍率，64＝音色原本的滑音時間；揮越快越小（滑得越快）。'''
+    g = max(8, min(127, int(round(64 * 3.0 / (sp + 1.0)))))
+    if g != S['last_glide']:
+        _cc(CH_BOW, 5, g); S['last_glide'] = g
 
 
 COUNTS = {}
@@ -224,7 +257,7 @@ def _all_off():
         _note_off(CH_BOW, S['bow_note'])
     for ch in (CH_CHORD, CH_BOW, CH_THRUST):
         _cc(ch, 11, 0); _cc(ch, 123, 0); _bend(ch, 8192)
-    S.update(bowing=False, bow_note=-1, last_cc=0, fade_start=-1.0, still_since=-1.0, bend_start=-1.0, last_bend=8192)
+    S.update(bowing=False, bow_note=-1, last_cc=0, zero_since=-1.0, last_bend=8192, last_vert=-1, last_glide=-1, last_vibw=-1)
     _led('/led/level', 0)
 
 
@@ -240,7 +273,8 @@ def _step():
     if abs(fidx - S['idx']) > 0.65:
         S['idx'] = max(0, min(10, int(round(fidx))))
     note = _note_of(S['idx'])
-    S['speed'] += (math.sqrt(sum(x * x for x in gyro)) - S['speed']) * 0.25
+    # 只算劍身擺動（y、z 軸）；繞劍身自轉（x 軸，扭手腕、表演模式選和弦）不算揮
+    S['speed'] += (math.sqrt(gyro[1] * gyro[1] + gyro[2] * gyro[2]) - S['speed']) * 0.25
     sp = S['speed']
 
     # 表演模式：手腕側傾選和弦（遲滯 0.15 格，避免在兩格交界來回跳）
@@ -253,73 +287,85 @@ def _step():
             if S['mode'] == 'perform':
                 _led('/led/hue', ROLL_SLOTS[new] / 7.0)
 
-    # 劈／刺
+    # 最近 150 ms 裡仰角變化最快的一下（帶正負號），劈的時候看它判斷上刷、下刷
+    er = IN['erate']
+    IN['epeak'] = er if abs(er) > abs(IN['epeak']) else IN['epeak'] * 0.85
+
+    # 劈：唯一的觸發式動作。往前刺的那一下不算劈（刺由下面的連續滑音處理）
     if now >= S['refract']:
         if thrusting and sp < 3:
-            S['bend_start'] = now
-            if not S['bowing']:
-                _note_on(CH_THRUST, note, 100)
-                S['pending'].append((now + 600, 0x80 | (CH_THRUST - 1), note))
-            _led('/led/thrust', 1)
-            _act('刺：Pitch Bend 往上滑')
+            _act('刺：前後速度 {:+.2f} m/s'.format(IN['vf']))
             S['refract'] = now + 300
         elif lm > (CFG['strike_bow'] if S['bowing'] else CFG['strike']):
             vel = max(1, min(127, int(round(lm * CFG['vel_scale']))))
             deg = _chord_deg()
-            for n in _chord_notes(deg):      # 由低到高送出，網頁再依音色的刷弦間隔錯開
+            notes = _chord_notes(deg)            # 由低到高；網頁依收到的順序和音色的刷弦間隔錯開
+            up = IN['epeak'] > CFG['up_rate']    # 劍尖往天空走＝上刷；往地面走、橫劈都算下刷
+            if up:
+                notes = notes[::-1]
+                vel = max(1, int(round(vel * 0.75)))   # 上刷較輕；網頁的尾音長度跟著力道，所以也較短
+            for n in notes:
                 _note_on(CH_CHORD, n, vel)
                 S['pending'].append((now + 120, 0x80 | (CH_CHORD - 1), n))
             _led('/led/hue', deg / 7.0); _led('/led/flash', vel / 127.0)
-            _act('劈：{}（{}）力道 {}'.format(_chord_name(deg)[0], _chord_name(deg)[1], vel))
+            _act('劈：{}（{}）{} 力道 {}'.format(_chord_name(deg)[0], _chord_name(deg)[1], '上刷' if up else '下刷', vel))
             S['refract'] = now + 180
 
-    # 揮／停
-    if not S['bowing']:
-        if sp > CFG['swing_on']:
-            c = _cc_of(sp)
-            _cc(CH_BOW, 11, c); _cc(CH_BOW, 1, c); _note_on(CH_BOW, note, 90)
-            S.update(bowing=True, bow_note=note, last_cc=c, still_since=-1.0, fade_start=-1.0)
+    # 旋律：音量＝轉速＋前後速度，沒有起始門檻也沒有固定淡出，聲音一直跟著手走
+    vf = IN['vf']
+    c = _cc_of(sp + CFG['thrust_k'] * abs(vf) * (1.0 - min(1.0, sp / 2.0)))   # 揮的時候前後速度多半是雜訊，不加進音量
+    # 橫揮（仰角幾乎不變）＝0，直揮（轉動全在仰角上）＝1，斜揮介於中間；音色混合交給網頁（CC71）
+    vt = min(1.0, abs(math.radians(er)) / max(sp, 0.3)) if sp > CFG['dead'] else S['vert']
+    S['vert'] += (vt - S['vert']) * 0.2
+    if c > 0:
+        S['zero_since'] = -1.0
+        if not S['bowing']:
+            _cc(CH_BOW, 11, c); _cc(CH_BOW, 1, c)
+            S['last_cc'] = c
+            _send_vert(); _send_glide(sp)
+            _note_on(CH_BOW, note, 90)
+            S.update(bowing=True, bow_note=note)
             _led('/led/hue', _hue(note)); _led('/led/level', c / 127.0)
             _act('揮：{} CC11={}'.format(_name(note), c))
-    else:
-        if note != S['bow_note']:
+        elif note != S['bow_note']:
+            _send_glide(sp)                     # 揮越快，滑到下一格越快
             _note_on(CH_BOW, note, 90); _note_off(CH_BOW, S['bow_note'])
             S['bow_note'] = note
             _led('/led/hue', _hue(note))
-        if sp < CFG['still']:
-            if S['still_since'] < 0:
-                S['still_since'] = now
-        else:
-            S['still_since'] = -1.0; S['fade_start'] = -1.0
-        if S['fade_start'] < 0 and S['still_since'] >= 0 and now - S['still_since'] > 250:
-            S['fade_start'] = now; S['fade_from'] = S['last_cc']
-            _act('停：聲音淡出')
-        c = S['last_cc']
-        if S['fade_start'] >= 0:
-            k = min(1.0, (now - S['fade_start']) / 400.0)
-            c = int(round(S['fade_from'] * (1 - k)))
-            if k >= 1:
-                _cc(CH_BOW, 11, 0); _cc(CH_BOW, 1, 0); _note_off(CH_BOW, S['bow_note'])
-                S.update(bowing=False, bow_note=-1, last_cc=0, fade_start=-1.0, still_since=-1.0)
-                _led('/led/level', 0)
-        else:
-            c = _cc_of(sp)
-        if S['bowing'] and c != S['last_cc']:
+    elif S['bowing']:
+        if S['zero_since'] < 0:
+            S['zero_since'] = now
+        elif now - S['zero_since'] >= CFG['off_ms']:   # 歸零一小段才放掉音，避免在靜音區邊緣反覆起音
+            _cc(CH_BOW, 11, 0); _cc(CH_BOW, 1, 0); _note_off(CH_BOW, S['bow_note'])
+            S.update(bowing=False, bow_note=-1, last_cc=0, zero_since=-1.0)
+            _led('/led/level', 0)
+            _act('停：安靜')
+    if S['bowing']:
+        if c != S['last_cc']:
             _cc(CH_BOW, 11, c); _cc(CH_BOW, 1, c)
             if abs(c - S['last_cc']) >= 3 or c == 0:
                 _led('/led/level', c / 127.0)
             S['last_cc'] = c
+        _send_vert()
 
-    # 刺的滑音
-    if S['bend_start'] >= 0:
-        t = now - S['bend_start']
-        v = t / 120 if t < 120 else (1 - (t - 120) / 400 if t < 520 else 0)
-        b = 8192 + int(round(v * 8191))
-        if t >= 520:
-            b = 8192; S['bend_start'] = -1.0
-        if abs(b - S['last_bend']) >= 64 or (b == 8192 and S['last_bend'] != 8192):
-            _bend(CH_BOW, b); _bend(CH_THRUST, b)   # 刺只滑旋律，和弦不滑
-            S['last_bend'] = b
+    # 刺／顫音：前後速度直接換成 Pitch Bend（往前推往上、往後拉往下，範圍由網頁音色決定）。
+    # 揮的時候手臂伸縮、離心力都會讓劍身方向有加速度，所以揮得越快，越只保留快速來回的部分（顫音），慢的偏移濾掉
+    w = max(0.0, min(1.0, (sp - CFG['vib_from']) / CFG['vib_span']))
+    v = vf - w * IN['vf_lp']
+    # CC77：揮的成分（0＝沒在揮，Pitch Bend 照音色的滑音範圍；127＝揮到底，網頁把它限制在「揮的時候顫音上限」音分內）
+    vw = int(round(w * 127))
+    if abs(vw - S['last_vibw']) >= 4 or (vw in (0, 127) and vw != S['last_vibw']):
+        _cc(CH_BOW, 77, vw); S['last_vibw'] = vw
+    d = CFG['bend_dead'] + w * CFG['bend_dead_swing']   # 手的小晃動和雜訊不算，要刻意晃才有顫音
+    v = math.copysign(max(0.0, abs(v) - d), v)
+    k = max(-1.0, min(1.0, v / (CFG['vf_full'] - d)))
+    b = 8192 + int(round(k * (8191 if k > 0 else 8192)))
+    if abs(b - S['last_bend']) >= 32 or (b == 8192 and S['last_bend'] != 8192):
+        _bend(CH_BOW, b)                        # 刺只滑旋律，和弦不滑
+        S['bend_max'] = max(S['bend_max'], abs(b - 8192) / 8192.0)
+        S['last_bend'] = b
+        if b > 8192 + 2048:
+            _led('/led/thrust', 1)
 
     # 延後的 Note Off
     due = [p for p in S['pending'] if p[0] <= now]
@@ -359,6 +405,8 @@ def _status():
         '畫格 {:.0f} fps　收到 OSC {:.0f} 則/秒（手機每秒約 400 則）'.format(S['frames'] / dt, IN['n'] / dt),
         'MIDI 送出 {:.0f} 則/秒（{}）　燈光 {:.0f} 則/秒'.format(S['midi'] / dt, MIDI_ROUTE, S['leds'] / dt),
         '仰角 {:.1f}°　側傾 {:.1f}°　按鈕 {:.0f}'.format(IN['angle'][0], IN['angle'][1], IN['btn']),
+        '前後速度 {:+.2f} m/s　仰角變化 {:+.0f}°/s　直揮比例 {:.2f}　CC11 {}　這一秒滑音最大 {:.0%}'.format(
+            IN['vf'], IN['erate'], S['vert'], S['last_cc'], S['bend_max']),
         '模式 {}　{}　和弦 {}（{}）　旋律第 {} 格 {}　揮速 {:.2f}　揮動中 {}'.format(
             '路人' if S['mode'] == 'public' else '表演', _key()[0], _chord_name(_chord_deg())[0],
             _chord_name(_chord_deg())[1], S['idx'], _name(_note_of(S['idx'])), S['speed'], S['bowing']),
@@ -367,6 +415,7 @@ def _status():
         '--- 最近動作 ---',
     ] + S['actions']
     S['frames'] = S['midi'] = S['leds'] = 0
+    S['bend_max'] = 0.0
     IN['n'] = 0
     try:
         with open(STATUS, 'w', encoding='utf-8') as f:
