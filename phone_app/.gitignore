@@ -7,3 +7,4 @@ local.properties
 __pycache__/
 td/td_status.txt
 td/td_live.txt
+td/*備份.toe
