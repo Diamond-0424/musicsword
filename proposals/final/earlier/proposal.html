@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Musicsword — 期末呈現 Prototype 提案</title>
+<style>
+@font-face { font-family: "NSerifTC"; src: url("file:///C:/Windows/Fonts/NotoSerifTC-VF.ttf"); font-weight: 200 900; }
+@page { size: A4; margin: 2.3cm 2.2cm 2.3cm 2.2cm; }
+html { font-family: "NSerifTC", serif; font-weight: 400; color: #111; font-size: 10.5pt; line-height: 1.6; }
+body { margin: 0; }
+h1, h2, h3 { font-weight: 700; break-after: avoid; }
+h2 { font-size: 15pt; margin: 0 0 0.9em; padding-bottom: 0.35em; border-bottom: 1px solid #111; }
+h3 { font-size: 11.5pt; font-weight: 600; margin: 1.6em 0 0.5em; }
+p { margin: 0 0 0.8em; text-align: justify; }
+b, strong { font-weight: 600; }
+section { margin-bottom: 2.2em; }
+.page-break { break-before: page; }
+
+/* cover */
+.cover { height: 24.5cm; display: flex; flex-direction: column; justify-content: space-between; }
+.cover .kicker { font-size: 10pt; letter-spacing: 0.2em; color: #555; }
+.cover h1 { font-size: 34pt; margin: 0.2em 0 0.1em; letter-spacing: 0.02em; }
+.cover .sub { font-size: 14pt; font-weight: 600; margin: 0; }
+.cover .def { margin-top: 3.2cm; font-size: 15pt; font-weight: 600; line-height: 1.7; border-left: 3px solid #111; padding-left: 0.8em; }
+.cover table.meta { width: 60%; border-collapse: collapse; font-size: 11pt; }
+.cover table.meta td { padding: 0.6em 0; border-bottom: 1px solid #999; }
+.cover table.meta td:first-child { width: 5.5em; color: #444; }
+
+.oneline { border: 1px solid #111; padding: 0.9em 1.1em; margin: 1.2em 0 1.4em; font-size: 12.5pt; font-weight: 600; text-align: center; }
+
+table.grid { width: 100%; border-collapse: collapse; margin: 0.6em 0 1.2em; font-size: 10pt; }
+table.grid th, table.grid td { border: 1px solid #bbb; padding: 0.55em 0.7em; vertical-align: top; text-align: left; }
+table.grid th { background: #eee; font-weight: 600; }
+table.grid thead { display: table-header-group; }
+table.grid tr { break-inside: avoid; }
+
+ul { margin: 0 0 0.9em; padding-left: 1.3em; }
+li { margin-bottom: 0.35em; }
+
+.figure { margin: 1em 0 0.4em; break-inside: avoid; }
+.caption { font-size: 9pt; color: #444; text-align: center; margin-top: 0.4em; }
+.note { font-size: 9.5pt; color: #333; border-top: 1px solid #ccc; padding-top: 0.5em; }
+.q { border-left: 3px solid #111; padding: 0.2em 0 0.2em 0.9em; margin: 1em 0 1.4em; break-inside: avoid; }
+.q .t { font-weight: 700; font-size: 11pt; margin-bottom: 0.3em; }
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<div class="cover">
+  <div>
+    <div class="kicker">期末呈現 PROTOTYPE 提案</div>
+    <h1>Musicsword</h1>
+    <p class="sub">一把沒有劍身的劍</p>
+    <div class="def">揮動時，聲音成為它的劍身。</div>
+  </div>
+  <table class="meta">
+    <tr><td>課程</td><td>&nbsp;</td></tr>
+    <tr><td>姓名</td><td>&nbsp;</td></tr>
+    <tr><td>學號</td><td>&nbsp;</td></tr>
+    <tr><td>呈現週次</td><td>W16（12/23）</td></tr>
+  </table>
+</div>
+
+<!-- ============ 1 CONCEPT ============ -->
+<section class="page-break">
+  <h2>1　Concept 核心概念</h2>
+
+  <div class="oneline">Musicsword 是一把沒有劍身的劍，揮動時，聲音成為它的劍身。</div>
+
+  <h3>重組、轉譯什麼</h3>
+  <p>我要轉譯的是<b>揮劍的身體語彙</b>。不限定特定流派，而是抽取所有劍術共通的四種基本動作：<b>劈、刺、揮掃、靜止</b>。這四種動作分別帶有不同的速度、方向與力道特徵，我把它們重新組織成一件樂器的演奏法。</p>
+
+  <h3>為什麼</h3>
+  <ul>
+    <li><b>從武器到樂器</b>：劍是為了「攻擊」而設計的物件。把同樣的動作轉向「發聲、演奏」，揮劍就從破壞的姿態變成創作的姿態。</li>
+    <li><b>劍術本身就有節奏</b>：起手、蓄勢、出擊、收勢，劍術動作本來就具有時間結構與呼吸感，很適合轉譯成樂句。</li>
+    <li><b>讓看不見的東西被聽見</b>：作品只保留劍柄，劍身被拿掉了。觀眾無法「看見」劍，只能透過聲音「聽見」劍的長度、速度與力量。</li>
+  </ul>
+
+  <h3>是樂器，不是音效玩具</h3>
+  <p>這個作品最重要的原則是：它必須<b>像一件樂器</b>，而不是一把「揮一下就咻、鏘」的音效玩具劍。我用以下標準檢驗設計：</p>
+  <table class="grid">
+    <thead><tr><th style="width:28%">標準</th><th>音效玩具劍</th><th>Musicsword</th></tr></thead>
+    <tbody>
+      <tr><td>可以安靜</td><td>一動就有聲音</td><td>靜止時聲音會衰減到無聲，安靜也是演奏的一部分</td></tr>
+      <tr><td>有音高</td><td>固定的音效樣本</td><td>劍尖仰角選擇音高，可以演奏出旋律與樂句</td></tr>
+      <tr><td>有表情</td><td>好壞揮法聲音都一樣</td><td>力道、速度影響音量與音色亮度</td></tr>
+      <tr><td>可以學會</td><td>無規則可循</td><td>同樣的動作得到同樣的結果，可以練習</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ 2 PERFORMANCE LOGIC ============ -->
+<section class="page-break">
+  <h2>2　Performance Logic 演出工作邏輯</h2>
+  <p>整體訊號鏈為 <b>Input → Mapping → Sound source</b>：劍柄負責感測與回饋，TouchDesigner 負責辨識動作與轉換，Surge XT 負責即時合成聲音。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 640 250" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="NSerifTC" font-size="12">
+    <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker></defs>
+    <!-- columns labels -->
+    <text x="95" y="18" text-anchor="middle" font-weight="700" font-size="13">INPUT</text>
+    <text x="320" y="18" text-anchor="middle" font-weight="700" font-size="13">MAPPING</text>
+    <text x="545" y="18" text-anchor="middle" font-weight="700" font-size="13">SOUND SOURCE</text>
+    <!-- input box -->
+    <rect x="10" y="32" width="170" height="160" fill="#fff" stroke="#111" stroke-width="1.4"/>
+    <text x="95" y="54" text-anchor="middle" font-weight="600">3D 列印劍柄</text>
+    <text x="22" y="80">• BMI270 6DoF IMU</text>
+    <text x="22" y="100">• ESP32 姿態融合</text>
+    <text x="22" y="120">• 按鈕</text>
+    <text x="22" y="140">• 震動馬達</text>
+    <text x="22" y="160">• WS2812 LED（護手處）</text>
+    <text x="22" y="180">• 1S LiPo 電池</text>
+    <!-- mapping box -->
+    <rect x="235" y="32" width="170" height="160" fill="#f2f2f2" stroke="#111" stroke-width="1.4"/>
+    <text x="320" y="54" text-anchor="middle" font-weight="600">TouchDesigner</text>
+    <text x="247" y="80">• 接收 OSC</text>
+    <text x="247" y="100">• 濾波、門檻判斷</text>
+    <text x="247" y="120">• 辨識劈／刺／揮掃／靜止</text>
+    <text x="247" y="140">• 轉換為 MIDI</text>
+    <text x="247" y="160">　Note（擊發）</text>
+    <text x="247" y="180">　CC（連續參數）</text>
+    <!-- sound box -->
+    <rect x="460" y="32" width="170" height="160" fill="#fff" stroke="#111" stroke-width="1.4"/>
+    <text x="545" y="54" text-anchor="middle" font-weight="600">Surge XT（standalone）</text>
+    <text x="472" y="80">• 有音高的金屬共鳴</text>
+    <text x="472" y="100">• 拉弓式持續音</text>
+    <text x="472" y="120">• 五聲音階／和聲切換</text>
+    <text x="472" y="140">• 全部即時合成</text>
+    <text x="472" y="160">　不使用音效樣本</text>
+    <text x="472" y="180">• ASIO 輸出 → 喇叭</text>
+    <!-- arrows -->
+    <line x1="180" y1="100" x2="233" y2="100" stroke="#111" stroke-width="1.4" marker-end="url(#a)"/>
+    <text x="207" y="92" text-anchor="middle" font-size="10">Wi‑Fi</text>
+    <text x="207" y="118" text-anchor="middle" font-size="10">UDP/OSC</text>
+    <line x1="405" y1="100" x2="458" y2="100" stroke="#111" stroke-width="1.4" marker-end="url(#a)"/>
+    <text x="432" y="92" text-anchor="middle" font-size="10">MIDI</text>
+    <text x="432" y="118" text-anchor="middle" font-size="10">loopMIDI</text>
+    <!-- feedback -->
+    <path d="M320,192 L320,225 L95,225 L95,194" fill="none" stroke="#111" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#a)"/>
+    <text x="207" y="243" text-anchor="middle" font-size="10">回饋：擊打時震動、LED 隨揮動速度發光</text>
+  </svg>
+  <div class="caption">圖 1　系統架構</div>
+  </div>
+
+  <h3>Input：劍柄上的感測</h3>
+  <p>BMI270 提供加速度與角速度，ESP32 以 Madgwick 演算法算出劍柄的姿態，約 100–200Hz 以 OSC 無線送出。BMI270 是 6DoF，沒有磁力計，<b>水平方向（yaw）會隨時間漂移</b>，因此設計上只使用仰角、側傾與動態資料，不把水平方向對應到聲音。</p>
+
+  <h3>Mapping：演奏法對照</h3>
+  <table class="grid">
+    <thead><tr><th style="width:18%">動作</th><th style="width:30%">感測依據</th><th style="width:18%">樂器角色</th><th>聲音結果</th></tr></thead>
+    <tbody>
+      <tr><td><b>仰角</b></td><td>姿態（pitch 角）</td><td>選音</td><td>劍尖越高音越高，對應五聲音階，未受訓練的觀眾也不會彈錯音</td></tr>
+      <tr><td><b>劈</b></td><td>急減速（加速度突變）</td><td>撥奏／敲擊</td><td>發出當前選定的音，力道對應音量與亮度</td></tr>
+      <tr><td><b>揮掃</b></td><td>持續的角速度</td><td>拉弓</td><td>讓音持續共鳴，揮得越快共鳴越強</td></tr>
+      <tr><td><b>刺</b></td><td>沿劍柄軸向的加速度</td><td>特殊技法</td><td>滑音或八度跳躍</td></tr>
+      <tr><td><b>靜止</b></td><td>角速度趨近零</td><td>休止</td><td>聲音自然衰減到安靜</td></tr>
+      <tr><td><b>按鈕</b></td><td>短按／長按</td><td>換和聲／歸零</td><td>短按切換音階或和弦組，長按重設姿態</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Sound source：Surge XT</h3>
+  <p>聲音從「劍」的聲響中提煉，但做成有音高、可以演奏的音色：<b>有音高的金屬共鳴</b>（接近頌缽、鋼片琴）負責擊發的音，<b>拉弓式的持續共鳴</b>負責揮掃的延音。所有聲音都在 Surge XT 中即時合成，不使用「咻、鏘」式的音效樣本。TouchDesigner 以 MIDI Note 傳送擊發、以 CC 傳送連續參數，在 Surge XT 中用 MIDI Learn 與調變矩陣對應到音色參數。</p>
+
+  <h3>延遲預估</h3>
+  <table class="grid">
+    <thead><tr><th style="width:30%">環節</th><th style="width:18%">預估延遲</th><th>對策</th></tr></thead>
+    <tbody>
+      <tr><td>BMI270 取樣</td><td>約 5ms</td><td>取樣率 200Hz 以上</td></tr>
+      <tr><td>ESP32 → 電腦（Wi‑Fi UDP）</td><td>2–10ms</td><td>關閉 Wi‑Fi 省電模式，使用專用熱點，不依賴教室網路</td></tr>
+      <tr><td>TouchDesigner</td><td>最多 1 幀</td><td>cook rate 提高到 120fps</td></tr>
+      <tr><td>loopMIDI</td><td>約 1ms</td><td>—</td></tr>
+      <tr><td>Surge XT 音訊輸出</td><td>3–20ms</td><td>ASIO 驅動，buffer 128</td></tr>
+      <tr><td><b>總計</b></td><td><b>約 20–35ms</b></td><td>實測後若超過 30ms，將擊打偵測移到 ESP32 端</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ============ 3 CONTEXT ============ -->
+<section class="page-break">
+  <h2>3　設定情境：互動展示會</h2>
+  <p>我把 Musicsword 設定在<b>互動展示會</b>的情境中，由觀眾直接拿起劍柄自由體驗。</p>
+
+  <h3>為什麼選擇展示會</h3>
+  <ul>
+    <li><b>檢驗它是不是一件樂器</b>：如果只有作者會演奏，可能只是作者練熟了。讓沒有經驗的觀眾來揮，才能檢驗演奏法是否直覺、是否能被學會。</li>
+    <li><b>人人都能成為演奏者</b>：五聲音階讓任何揮法都不會出現難聽的音，觀眾不需要音樂訓練也能演奏出旋律。</li>
+    <li><b>概念需要「親手握住」</b>：「沒有劍身的劍」這個概念，只有在觀眾親手握住劍柄、揮動並聽見聲音時才完整成立。</li>
+  </ul>
+
+  <h3>回饋設計：讓注意力留在身體與聲音上</h3>
+  <p>展示會中若依賴螢幕畫面，觀眾的視線會被拉離自己的身體與聲音。因此回饋全部做在劍柄上：</p>
+  <ul>
+    <li><b>震動馬達</b>：劈擊瞬間給一次觸覺回饋，讓「擊中」有身體感。</li>
+    <li><b>護手處的 LED</b>：位在劍身原本該長出來的地方，隨揮動速度發光，暗示看不見的劍身。</li>
+  </ul>
+  <p>投影只在說明時用來展示即時資料，不作為互動的主角。</p>
+
+  <h3>展場安全</h3>
+  <p>作品只有劍柄、沒有劍身，觀眾揮動時不會打到旁人。劍柄附腕帶防止脫手，並在地面標示體驗區域。</p>
+</section>
+
+<!-- ============ 4 PROTOTYPE ============ -->
+<section class="page-break">
+  <h2>4　Prototype 目前進度</h2>
+  <p>目前<b>設計階段已完成</b>：概念、系統架構、演奏法對照、聲音方向與情境都已確定（見前三節）。硬體實作尚未開始，目前手上已有 BMI270 感測器，其餘零件待採購。</p>
+
+  <h3>零件清單</h3>
+  <table class="grid">
+    <thead><tr><th style="width:34%">零件</th><th>用途</th><th style="width:14%">狀態</th></tr></thead>
+    <tbody>
+      <tr><td>SparkFun 6DoF IMU Breakout – BMI270</td><td>加速度、角速度感測（Qwiic／I²C）</td><td><b>已有</b></td></tr>
+      <tr><td>ESP32 開發板（含 Qwiic 接頭與 LiPo 充電電路）</td><td>姿態融合、Wi‑Fi OSC 傳輸</td><td>待購</td></tr>
+      <tr><td>1S LiPo 電池（500–1000mAh）</td><td>供電，置於柄尾平衡重量</td><td>待購</td></tr>
+      <tr><td>按鈕</td><td>切換和聲／重設姿態</td><td>待購</td></tr>
+      <tr><td>震動馬達（硬幣型）與驅動電晶體</td><td>擊打觸覺回饋</td><td>待購</td></tr>
+      <tr><td>WS2812 LED</td><td>護手處燈光回饋</td><td>待購</td></tr>
+      <tr><td>Qwiic 連接線、腕帶、螺絲</td><td>組裝</td><td>待購</td></tr>
+      <tr><td>3D 列印外殼</td><td>劍柄本體，兩半式結構，方便拆裝維修</td><td>待建模</td></tr>
+    </tbody>
+  </table>
+
+  <h3>劍柄結構規劃</h3>
+  <ul>
+    <li>IMU 以螺絲剛性固定，軸向對齊劍柄中心線，避免鬆動造成雜訊。</li>
+    <li>電池置於柄尾，按鈕位於拇指自然位置，震動馬達貼近握把。</li>
+    <li>預留 USB 開孔，用於充電，也作為無線失效時的有線備案。</li>
+  </ul>
+
+  <div style="break-inside:avoid"><h3>預定時程</h3>
+  <table class="grid">
+    <thead><tr><th style="width:22%">日期</th><th>目標</th></tr></thead>
+    <tbody>
+      <tr><td>11/25（W12）前</td><td>完成呈現登記（W16）、下單採購零件</td></tr>
+      <tr><td>12/2</td><td>訊號鏈打通：ESP32 讀取 BMI270 → OSC 進入 TouchDesigner → MIDI 觸發 Surge XT 發聲；實測延遲</td></tr>
+      <tr><td>12/9</td><td>完成四種動作辨識；劍柄 3D 建模與第一版列印</td></tr>
+      <tr><td>12/16</td><td>Surge XT 音色設計、震動與 LED 回饋；組裝進劍柄，找人試揮並調整門檻</td></tr>
+      <tr><td>12/23（W16）</td><td>期末呈現</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ============ 5 DISCUSSION ============ -->
+<section style="margin-top:2.5em">
+  <h2>5　想提出討論的部分</h2>
+
+  <div class="q">
+    <div class="t">概念：沒有劍身，觀眾還會把它讀成「劍」嗎？</div>
+    <p>作品拿掉了劍身，只留下劍柄，並期待聲音取代視覺上的劍身。但觀眾第一眼看到的只是一個握把。聲音、震動與護手處的燈光，是否足以讓觀眾「感覺」到一把劍的存在？還是需要更多提示，例如握把造型、展示說明或示範動作？</p>
+  </div>
+
+  <div class="q">
+    <div class="t">Mapping：「一揮就懂」與「值得探索的深度」如何平衡？</div>
+    <p>展示會的觀眾大多沒有受過訓練，演奏法必須直覺；但作為一件樂器，它也需要讓人越玩越深入的空間。目前的做法是以五聲音階和仰角選音降低門檻，再以力道、刺擊技法和和聲切換提供深度。這樣的分層是否合理？在短時間的展場體驗中，觀眾能發現多少層？</p>
+  </div>
+
+  <p class="note">技術限制附註：BMI270 沒有磁力計，水平方向會漂移，因此目前放棄了水平方向的對應。這是否會限制表現力，也歡迎一併討論。</p>
+</section>
+
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Musicsword — 期末呈現 Prototype 提案（簡版）</title>
+<style>
+@font-face { font-family: "NSerifTC"; src: url("file:///C:/Windows/Fonts/NotoSerifTC-VF.ttf"); font-weight: 200 900; }
+@page { size: A4; margin: 2.3cm 2.2cm; }
+html { font-family: "NSerifTC", serif; font-weight: 400; color: #111; font-size: 10.5pt; line-height: 1.6; }
+body { margin: 0; }
+h1 { font-size: 24pt; font-weight: 700; margin: 0; }
+h2 { font-size: 13pt; font-weight: 700; margin: 1.9em 0 0.7em; padding-bottom: 0.3em; border-bottom: 1px solid #111; break-after: avoid; }
+p { margin: 0 0 0.7em; text-align: justify; }
+b { font-weight: 600; }
+.kicker { font-size: 9.5pt; letter-spacing: 0.2em; color: #555; }
+.meta { font-size: 10pt; color: #333; margin: 0.6em 0 0; }
+.oneline { border: 1px solid #111; padding: 0.8em 1em; margin: 1.6em 0 0.4em; font-size: 12.5pt; font-weight: 600; text-align: center; }
+ul { margin: 0 0 0.7em; padding-left: 1.3em; }
+li { margin-bottom: 0.3em; }
+table { width: 100%; border-collapse: collapse; margin: 0.5em 0 0.8em; font-size: 10pt; }
+th, td { border: 1px solid #bbb; padding: 0.5em 0.7em; text-align: left; vertical-align: top; }
+th { background: #eee; font-weight: 600; }
+tr { break-inside: avoid; } table { break-inside: avoid; }
+.figure { margin: 0.6em 0 0.8em; break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<div class="kicker">期末呈現 PROTOTYPE 提案</div>
+<h1>Musicsword</h1>
+
+<h2>1　Concept 核心概念</h2>
+<p><b>動機</b>：我從小就很愛看星際大戰跟武俠片，每次看到劍在打的畫面，都覺得那根本是一場表演。所以我就想：能不能做一把可以拿來演奏的劍？</p>
+<p><b>揮劍的動作</b>（劈、刺、揮、停）就是彈奏的方法。劍本來是拿來打架的，在這裡變成拿來玩音樂的。而且我只做劍柄、不做劍身，大家看不到劍，只能用耳朵「聽」到它。</p>
+<p>它要<b>像一個真的樂器，而不是揮一下只會發出固定音效的玩具劍</b>。所以我希望它：</p>
+<ul>
+  <li>不動的時候，是安靜的</li>
+  <li>揮的時候有高有低，不是永遠同一個聲音</li>
+  <li>用力揮跟輕輕揮，聽起來不一樣</li>
+  <li>同一個動作，每次出來的聲音都一樣，所以可以練</li>
+</ul>
+
+<h2>2　Performance Logic 演出工作邏輯</h2>
+<div class="figure">
+<svg viewBox="0 0 640 120" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="NSerifTC" font-size="12">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker></defs>
+  <rect x="10" y="10" width="170" height="100" fill="#fff" stroke="#111" stroke-width="1.4"/>
+  <text x="95" y="36" text-anchor="middle" font-weight="700">INPUT</text>
+  <text x="95" y="60" text-anchor="middle">劍柄（3D 列印）</text>
+  <text x="95" y="80" text-anchor="middle">感應你怎麼揮</text>
+  <text x="95" y="98" text-anchor="middle" font-size="10.5">還有按鈕・震動・燈</text>
+  <rect x="235" y="10" width="170" height="100" fill="#f2f2f2" stroke="#111" stroke-width="1.4"/>
+  <text x="320" y="36" text-anchor="middle" font-weight="700">MAPPING</text>
+  <text x="320" y="60" text-anchor="middle">TouchDesigner</text>
+  <text x="320" y="80" text-anchor="middle">看懂你做了什麼動作</text>
+  <text x="320" y="98" text-anchor="middle" font-size="10.5">翻譯成音符</text>
+  <rect x="460" y="10" width="170" height="100" fill="#fff" stroke="#111" stroke-width="1.4"/>
+  <text x="545" y="36" text-anchor="middle" font-weight="700">SOUND SOURCE</text>
+  <text x="545" y="60" text-anchor="middle">Surge XT</text>
+  <text x="545" y="80" text-anchor="middle">把聲音彈出來</text>
+  <text x="545" y="98" text-anchor="middle" font-size="10.5">像敲金屬、像拉琴的聲音</text>
+  <line x1="180" y1="60" x2="233" y2="60" stroke="#111" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="207" y="52" text-anchor="middle" font-size="10">OSC</text>
+  <text x="207" y="76" text-anchor="middle" font-size="10">Wi‑Fi</text>
+  <line x1="405" y1="60" x2="458" y2="60" stroke="#111" stroke-width="1.4" marker-end="url(#a)"/>
+  <text x="432" y="52" text-anchor="middle" font-size="10">MIDI</text>
+</svg>
+</div>
+<p>簡單說就是：劍柄裡的感測器知道你怎麼揮 → 用 Wi‑Fi 傳到電腦 → TouchDesigner 看懂你的動作 → Surge XT 把對應的聲音彈出來。</p>
+<table>
+  <tr><th style="width:17%">你做什麼</th><th style="width:25%">電腦怎麼判斷</th><th style="width:13%">就像在</th><th>會聽到什麼</th></tr>
+  <tr><td><b>劍尖抬高、放低</b></td><td>劍柄的仰角</td><td>選音</td><td>指越高，音越高。音都先挑好了（五聲音階），怎麼揮都不會難聽</td></tr>
+  <tr><td><b>劈下去</b></td><td>突然急停（加速度突變）</td><td>敲一下</td><td>發出一個清脆的短音，越用力越大聲、越亮</td></tr>
+  <tr><td><b>揮來揮去</b></td><td>持續在轉動（角速度）</td><td>拉琴</td><td>聲音會一直拉長，揮越快越響</td></tr>
+  <tr><td><b>往前刺</b></td><td>沿著劍柄方向往前衝</td><td>炫技</td><td>音會往上滑，或直接跳高一截</td></tr>
+  <tr><td><b>停住不動</b></td><td>幾乎沒有轉動</td><td>休息</td><td>聲音慢慢變小，安靜下來</td></tr>
+  <tr><td><b>按按鈕</b></td><td>短按／長按</td><td>換一組音</td><td>短按換一組音，長按全部重來</td></tr>
+</table>
+<p><b>技術細節</b>：BMI270 量加速度跟角速度，ESP32 用 Madgwick 演算法算出劍柄的角度，每秒約 100–200 次用 OSC 傳給電腦。TouchDesigner 用 MIDI Note 送出「敲一下」、用 CC 送出連續變化的數值，Surge XT 用 MIDI Learn 接起來。聲音全部即時合成，不用錄好的音效。</p>
+<p><b>限制</b>：BMI270 沒有磁力計，水平方向（左右轉）會越來越不準，所以只用上下角度、傾斜和揮動快慢，不用左右方向來控制聲音。</p>
+<p><b>延遲</b>：從揮下去到聽到聲音，預估約 20–35ms。Wi‑Fi 關掉省電模式、用自己的熱點，音效卡用 ASIO（buffer 128）。如果實測超過 30ms，就把「劈」的判斷改在 ESP32 上做。</p>
+
+<h2>3　設定情境：互動展示會</h2>
+<p>我想把它放在展示會，讓大家直接拿起來玩。因為如果只有我會玩，可能只是我自己練熟了；要連第一次拿到的人都能揮出音樂，它才算是真的樂器。</p>
+
+<h2>4　Prototype 目前進度</h2>
+<p><b>想法跟設計都定好了，下週開始動手做。</b>現在手上已經有感測器（BMI270），其他零件（ESP32、電池、按鈕、震動馬達、燈）下週買齊，劍柄用 3D 列印。</p>
+<div style="break-inside:avoid"><p><b>需要的材料</b>：</p>
+<table>
+  <tr><th style="width:36%">材料</th><th>用來做什麼</th><th style="width:12%">狀態</th></tr>
+  <tr><td>SparkFun 6DoF IMU（BMI270）</td><td>感應加速度、角速度（Qwiic／I²C）</td><td><b>已有</b></td></tr>
+  <tr><td>ESP32 開發板（有 Qwiic 接頭和鋰電池充電）</td><td>算角度、用 Wi‑Fi 傳資料</td><td>待購</td></tr>
+  <tr><td>1S 鋰電池（500–1000mAh）</td><td>供電，放在柄尾平衡重量</td><td>待購</td></tr>
+  <tr><td>按鈕</td><td>換一組音／重設</td><td>待購</td></tr>
+  <tr><td>硬幣型震動馬達＋驅動電晶體</td><td>劈下去時震一下</td><td>待購</td></tr>
+  <tr><td>WS2812 LED</td><td>裝在護手，揮越快越亮</td><td>待購</td></tr>
+  <tr><td>Qwiic 線、腕帶、螺絲</td><td>組裝、防止脫手</td><td>待購</td></tr>
+  <tr><td>3D 列印外殼</td><td>劍柄本體，做成兩半，方便拆開修</td><td>待建模</td></tr>
+</table></div>
+<p><b>劍柄怎麼設計</b>：</p>
+<ul>
+  <li>感測器用螺絲鎖死，對齊劍柄中心線，避免晃動產生雜訊</li>
+  <li>電池放柄尾，按鈕放在大拇指自然會按到的位置，震動馬達貼近握把</li>
+  <li>護手處放 LED，剛好在劍身本來該長出來的地方</li>
+  <li>留一個 USB 孔，可以充電，Wi‑Fi 出問題時也能直接接線</li>
+</ul>
+<div class="figure" style="text-align:center"><img src="../../../references/images/S__8331303.jpg" style="width:88%"><div style="font-size:9pt;color:#444;margin-top:0.3em">劍柄設計草圖</div></div>
+<ul>
+  <li><b>12/2</b>：先讓整條線通，揮一下電腦就會出聲</li>
+  <li><b>12/9</b>：電腦分得出四種動作，印出第一版劍柄</li>
+  <li><b>12/16</b>：把聲音調好聽，加上震動跟燈光，全部裝進劍柄，找人來試玩再修</li>
+</ul>
+
+</body>
+</html>

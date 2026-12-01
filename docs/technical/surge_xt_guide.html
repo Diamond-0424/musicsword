@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Surge XT 新手教學：調出 Musicsword 的「能量劍」音色</title>
+<style>
+@font-face { font-family: "NotoSerifTC"; src: url("file:///C:/Windows/Fonts/NotoSerifTC-VF.ttf") format("truetype"); font-weight: 200 900; }
+@page { size: A4; margin: 22mm 22mm 22mm 22mm;
+  @bottom-center { content: counter(page); font-family: "NotoSerifTC"; font-size: 9pt; color: #555; } }
+* { box-sizing: border-box; }
+html { font-family: "NotoSerifTC", serif; font-size: 10.5pt; color: #111; }
+body { margin: 0; line-height: 1.6; font-weight: 400; }
+h1 { font-size: 21pt; font-weight: 700; line-height: 1.35; margin: 0 0 6pt; }
+.subtitle { font-size: 11pt; color: #444; margin: 0 0 18pt; }
+h2 { font-size: 15pt; font-weight: 700; margin: 26pt 0 10pt; padding-bottom: 4pt; border-bottom: 1.2pt solid #111; break-after: avoid; }
+h3 { font-size: 12pt; font-weight: 600; margin: 18pt 0 6pt; break-after: avoid; }
+p { margin: 0 0 8pt; }
+b, strong { font-weight: 700; }
+.k { font-weight: 600; }
+code, .ui { font-family: "NotoSerifTC", serif; font-weight: 600; background: #eee; padding: 0 3pt; border-radius: 2pt; }
+ol, ul { margin: 0 0 10pt; padding-left: 20pt; }
+li { margin-bottom: 5pt; }
+table { width: 100%; border-collapse: collapse; margin: 6pt 0 14pt; break-inside: auto; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th, td { border: 0.6pt solid #999; padding: 6pt 8pt; vertical-align: top; text-align: left; }
+th { background: #e8e8e8; font-weight: 600; }
+.box { border: 1pt solid #111; padding: 9pt 12pt; margin: 10pt 0 14pt; break-inside: avoid; }
+.box.gray { border: none; background: #f0f0f0; }
+.box .t { font-weight: 700; margin-bottom: 4pt; }
+.box p:last-child, .box ol:last-child, .box ul:last-child { margin-bottom: 0; }
+.step { display: flex; gap: 10pt; margin: 0 0 8pt; break-inside: avoid; }
+.step .n { flex: 0 0 20pt; height: 20pt; border: 1pt solid #111; border-radius: 50%; text-align: center; line-height: 18pt; font-weight: 700; font-size: 9.5pt; }
+.step .c { flex: 1; }
+.page-break { break-before: page; }
+.small { font-size: 9.5pt; color: #333; }
+.map { display: grid; grid-template-columns: 1fr 1fr; gap: 6pt; margin: 8pt 0 14pt; }
+.map div { border: 0.8pt solid #555; padding: 7pt 9pt; break-inside: avoid; }
+.map div b { display: block; margin-bottom: 2pt; }
+.map .wide { grid-column: 1 / 3; }
+</style>
+</head>
+<body>
+
+<h1>Surge XT 新手教學<br>調出 Musicsword 的「能量劍」音色</h1>
+<p class="subtitle">從零開始，一步一步把「劈」做成金屬撞擊的亮音、把「揮」做成會隨速度變化的劍身嗡鳴。<br>適用：Surge XT 1.3（獨立程式版）＋手機測試劍柄（<code>phone-sound-test</code> 分支）</p>
+
+<div class="box">
+<div class="t">這份教學會做出什麼</div>
+<ul>
+<li><b>劈 → Scene A：</b>短而亮的金屬撞擊音，力道越大越響越亮，尾音帶一點回聲。</li>
+<li><b>揮 → Scene B：</b>厚實的持續嗡鳴，揮越快越大聲、越明亮、越寬；停下來就淡出。</li>
+<li><b>刺：</b>音高往上衝一下再回來。</li>
+<li>全部仍然在五聲音階上，所以聽起來是「樂器」，不是單純音效。</li>
+</ul>
+</div>
+
+<h2>0　先看懂：劍會送什麼給 Surge</h2>
+<p>TouchDesigner 判斷完動作後，送給 Surge XT 的是下面這幾種 MIDI 訊號。後面每一步都是在決定「Surge 收到這個訊號時要發出什麼聲音」。</p>
+<table>
+<thead><tr><th style="width:16%">動作</th><th style="width:30%">送出的 MIDI</th><th>在 Surge 裡對應到</th></tr></thead>
+<tbody>
+<tr><td><b>劈</b></td><td>ch1 Note On，力道＝加速度峰值；<b>120 ms 後就送 Note Off</b></td><td>Scene A 的音；力道 → <span class="k">Velocity</span></td></tr>
+<tr><td><b>揮</b></td><td>ch2 Note On（一直按住），加上 CC11、CC1，揮越快數值越大</td><td>Scene B 的音；CC11 → <span class="k">Expression</span>，CC1 → <span class="k">Modwheel</span></td></tr>
+<tr><td><b>停</b></td><td>CC11 在 0.4 秒內降到 0，再送 ch2 Note Off</td><td>Expression 變小 → 聲音淡出</td></tr>
+<tr><td><b>刺</b></td><td>ch1、ch2 的 Pitch Bend 往上推再回來</td><td>兩個 Scene 的 <span class="k">Bend Depth</span></td></tr>
+<tr><td><b>仰角</b></td><td>決定彈哪個音（五聲音階 11 格）</td><td>不用設定，自動</td></tr>
+</tbody>
+</table>
+<div class="box gray">
+<div class="t">好消息：不用 MIDI Learn</div>
+<p>Surge XT 內建 <span class="ui">Expression</span>（就是 CC11）和 <span class="ui">Modwheel</span>（就是 CC1）這兩個調變來源，直接拿來用就好，不必另外綁定 CC。</p>
+</div>
+
+<h2>1　認識 Surge XT 的畫面</h2>
+<p>第一次打開會覺得旋鈕很多。其實只要記住五個區域：</p>
+<div class="map">
+<div class="wide"><b>① 最上方（Header）</b>Patch 瀏覽器（音色名稱、上一個／下一個）、<span class="ui">Save</span> 按鈕、Scene <span class="ui">A</span>／<span class="ui">B</span> 按鈕、<span class="ui">Scene Mode</span>、<span class="ui">Poly</span>（同時發聲數）</div>
+<div><b>② 左邊：Sound Generation（發聲）</b>Oscillator <span class="ui">1</span> <span class="ui">2</span> <span class="ui">3</span>（振盪器）與 Mixer（每個振盪器、Noise 的音量）</div>
+<div><b>③ 中間：Sound Shaping（塑形）</b>Filter（濾波器：Cutoff、Resonance）與 Envelope（包絡：Attack、Decay、Sustain、Release）</div>
+<div><b>④ 中下方：Routing bar（調變來源）</b>一排按鈕：Velocity、Modwheel、Expression、LFO、Macro…… 用來「讓某個訊號去推動某個旋鈕」</div>
+<div><b>⑤ 右邊：FX（效果器）</b>Reverb、Delay、Chorus、Distortion 等，上方有一格一格的效果欄位</div>
+</div>
+<p>畫面上看到的旋鈕，<b>永遠是目前選中的 Scene（A 或 B）的設定</b>。調 A 之前先點 <span class="ui">A</span>，調 B 之前先點 <span class="ui">B</span>，這是新手最常搞混的地方。</p>
+
+<h3>三個基本操作</h3>
+<table>
+<thead><tr><th style="width:28%">想做的事</th><th>怎麼做</th></tr></thead>
+<tbody>
+<tr><td>改一個數值</td><td>按住滑桿<b>上下拖曳</b>；或滑鼠移上去<b>滾輪</b>；或<b>右鍵 → Edit Value</b> 直接輸入數字</td></tr>
+<tr><td>換選項（例如振盪器種類）</td><td>點下拉選單，或在該控制項上<b>右鍵</b></td></tr>
+<tr><td>恢復預設值</td><td>在滑桿上<b>雙擊</b></td></tr>
+</tbody>
+</table>
+
+<h3>最重要的技巧：調變（Modulation）</h3>
+<p>「讓揮速控制音量」「讓力道控制亮度」都是用這個方法，後面會一直用到，先練熟：</p>
+<div class="step"><div class="n">1</div><div class="c">在 Routing bar 點一下來源按鈕（例如 <span class="ui">Expression</span>），選取它。</div></div>
+<div class="step"><div class="n">2</div><div class="c"><b>再點一下同一個按鈕</b>，它會變成<b>亮綠色</b>，代表進入「連接模式」。</div></div>
+<div class="step"><div class="n">3</div><div class="c">可以被調變的滑桿旁邊會出現<b>藍色的小滑桿</b>。拖曳目標旋鈕的藍色滑桿，拖多少就代表影響多少。</div></div>
+<div class="step"><div class="n">4</div><div class="c">再點一次來源按鈕，離開連接模式。</div></div>
+<p class="small">以後只要寫「把 X 連到 Y」，就是指這四步。</p>
+
+<h2>2　準備工作</h2>
+<div class="step"><div class="n">1</div><div class="c">確認 <b>loopMIDI</b> 開著，而且清單裡有 <code>MotionInstrument</code>（目前 Sword 埠有問題，暫時用這個）。</div></div>
+<div class="step"><div class="n">2</div><div class="c">打開 Surge XT。點視窗<b>左上角的 Options → Audio/MIDI Settings…</b>：
+<ul><li><b>Output</b>：選你要聽的裝置（耳機或喇叭）。</li><li><b>Active MIDI inputs</b>：勾 <code>MotionInstrument</code>。</li></ul></div></div>
+<div class="step"><div class="n">3</div><div class="c">打開虛擬鍵盤，方便邊調邊試音：右下角主選單 <b>Menu → Workflow → Virtual keyboard</b>（快捷鍵 <code>Alt＋K</code>）。用滑鼠點琴鍵就能出聲。</div></div>
+<div class="step"><div class="n">4</div><div class="c">（建議）從乾淨的音色開始：點最上方的 Patch 名稱，在 Factory Patches 裡找名稱有 <b>Init</b> 的音色（例如 Init Saw）。找不到也沒關係，用開啟時的預設音色即可。</div></div>
+
+<div class="box">
+<div class="t">試音小技巧</div>
+<p>虛擬鍵盤只會送到<b>目前選的頻道</b>，不一定能分別試到 A 和 B。要確認劈和揮各自的聲音，最準的方法是請 Claude 送測試音（ch1 四個短音、ch2 一個漸強漸弱的長音），或直接跑手機的自動巡檢。</p>
+</div>
+
+<h2>3　設定 Channel Split：劈和揮分開</h2>
+<div class="step"><div class="n">1</div><div class="c">在最上方找到 <span class="ui">Scene Mode</span>，選 <b>Channel Split</b>。</div></div>
+<div class="step"><div class="n">2</div><div class="c">Scene Mode 附近會有一個 <span class="ui">Split</span> 數值，<b>設成 1</b>（拖曳或右鍵 → Edit Value）。</div></div>
+<table>
+<thead><tr><th style="width:30%">Split 的值</th><th>結果</th></tr></thead>
+<tbody>
+<tr><td><b>1（正確）</b></td><td>ch1 → Scene A（劈）；ch2～16 → Scene B（揮）</td></tr>
+<tr><td>2（錯誤）</td><td>ch1、ch2 都進 Scene A，Scene B 沒聲音</td></tr>
+</tbody>
+</table>
+<p class="small">規則：Split＝N 時，ch1～N 給 Scene A，ch N＋1 以後給 Scene B（Surge XT 官方手冊）。Split 控制項確切的位置手冊沒有寫，請以你畫面上的為準。</p>
+
+<h2>4　Scene B：揮 → 劍身嗡鳴</h2>
+<p><b>先點最上方的 <span class="ui">B</span>。</b>以下所有設定都是 Scene B 的。</p>
+
+<h3>4-1　三個振盪器：做出厚度</h3>
+<table>
+<thead><tr><th style="width:14%">振盪器</th><th style="width:26%">種類（Type）</th><th>其他設定</th></tr></thead>
+<tbody>
+<tr><td><b>Osc 1</b></td><td><b>Classic</b>（鋸齒波，嗡鳴的主體）</td><td><span class="ui">Unison Voices</span> 設 <b>3</b>（右鍵選數字）；<span class="ui">Unison Detune</span> 約 <b>12 cents</b>。這會讓聲音變寬、有能量感</td></tr>
+<tr><td><b>Osc 2</b></td><td><b>Classic</b></td><td><span class="ui">Pitch &amp; Octave</span> 設 <b>−12</b>（低一個八度）</td></tr>
+<tr><td><b>Osc 3</b></td><td><b>Sine</b>（低音墊底）</td><td><span class="ui">Pitch &amp; Octave</span> 設 <b>−12</b></td></tr>
+</tbody>
+</table>
+<p>操作：點 Oscillator <span class="ui">1</span>／<span class="ui">2</span>／<span class="ui">3</span> 切換；振盪器區<b>右下角的下拉選單</b>換種類。</p>
+<p><b>Mixer</b>（同一區）：Osc 1 音量最大、Osc 2 約 70%、Osc 3 約 50%。如果 Osc 2、3 是暗的（被靜音），點 <span class="ui">M</span> 取消靜音。</p>
+
+<h3>4-2　濾波器：讓聲音能「亮起來」</h3>
+<ul>
+<li>Filter 1 類型選 <b>Low Pass</b>（名稱含 LP 的，例如 LP 24 dB）。</li>
+<li><span class="ui">Cutoff</span> 先放在<b>中間偏低</b>，聲音會悶悶的，這是故意的，等一下讓揮速把它打開。</li>
+<li><span class="ui">Resonance</span> 約 <b>30%</b>，揮動時會有「咻」的掃頻感。</li>
+</ul>
+
+<h3>4-3　音量包絡（Amp EG）</h3>
+<table>
+<thead><tr><th>Attack</th><th>Decay</th><th>Sustain</th><th>Release</th></tr></thead>
+<tbody><tr><td><b>50～100 ms</b><br><span class="small">開始揮時不突兀</span></td><td>任意<br><span class="small">Sustain 滿就不影響</span></td><td><b>100%</b><br><span class="small">揮著就一直響</span></td><td><b>300～500 ms</b><br><span class="small">配合停的 0.4 秒淡出</span></td></tr></tbody>
+</table>
+
+<h3>4-4　讓揮速控制聲音（核心步驟）</h3>
+<div class="step"><div class="n">1</div><div class="c">把 Amp 的 <span class="ui">Gain</span> 先調低到約 <b>30%</b>，Expression 會把它往上推。</div></div>
+<div class="step"><div class="n">2</div><div class="c">把 <span class="ui">Expression</span> 連到 <b>Amp Gain</b>，藍色滑桿往上拉到底：<b>揮越快越大聲</b>。</div></div>
+<div class="step"><div class="n">3</div><div class="c">把 <span class="ui">Expression</span> 連到 <b>Filter 1 Cutoff</b>，藍色滑桿往上拉約一半：<b>揮越快越亮</b>。</div></div>
+<div class="step"><div class="n">4</div><div class="c">把 <span class="ui">Modwheel</span> 連到 <b>Osc 1 的 Unison Detune</b>，拉一點點就好：<b>快揮時聲音變寬、有點晃</b>，像劍劃過空氣。</div></div>
+<p class="small">（選做）想要微微的顫音：把 <span class="ui">LFO 1</span> 連到 Osc 1 的 Pitch，藍色滑桿只拉一點點，再把 LFO 1 的 <span class="ui">Amplitude</span> 調小。太大會像警報器。</p>
+
+<h3>4-5　刺的滑音範圍</h3>
+<p>找到 Scene 控制區的 <span class="ui">Bend Depth</span>，<b>Up 設 12</b>（往上一個八度），Down 不用改。</p>
+
+<h3>4-6　Chorus（只給嗡鳴）</h3>
+<p>在 FX 區上方的效果欄位選一個<b>屬於 Scene B 的欄位</b>（通常標示為 B1），<b>右鍵 → 選 Chorus</b>，<span class="ui">Mix</span> 約 <b>30%</b>。</p>
+
+<h2>5　Scene A：劈 → 金屬撞擊亮音</h2>
+<p><b>先點最上方的 <span class="ui">A</span>。</b></p>
+
+<h3>5-1　振盪器：兩種風格擇一</h3>
+<table>
+<thead><tr><th style="width:22%">風格</th><th style="width:30%">Osc 1 種類</th><th>聽起來像</th></tr></thead>
+<tbody>
+<tr><td><b>A. 金屬鐘聲</b></td><td><b>FM2</b></td><td>敲金屬、鐘、鋼片琴，比較「劍」</td></tr>
+<tr><td><b>B. 撥弦</b></td><td><b>String</b></td><td>古箏、吉他撥弦，比較「樂器」</td></tr>
+</tbody>
+</table>
+<p>兩個都試試看，選你喜歡的。Osc 2、Osc 3 在 Mixer 裡先靜音（<span class="ui">M</span>），聲音比較乾淨。</p>
+
+<h3>5-2　音量包絡（最重要）</h3>
+<table>
+<thead><tr><th>Attack</th><th>Decay</th><th>Sustain</th><th>Release</th></tr></thead>
+<tbody><tr><td><b>0</b><br><span class="small">一劈就響</span></td><td><b>400～800 ms</b><br><span class="small">尾音長度</span></td><td><b>0%</b><br><span class="small">自然衰減</span></td><td><b>400～800 ms</b><br><span class="small">跟 Decay 差不多</span></td></tr></tbody>
+</table>
+<div class="box">
+<div class="t">為什麼 Release 一定要長</div>
+<p>TouchDesigner 在劈之後 <b>120 ms 就送 Note Off</b>。Release 太短的話，聲音會在 0.12 秒時被切掉，每一下都變成很短的「啪」。把 Release 拉長，尾音才會自然延續。</p>
+</div>
+
+<h3>5-3　力道控制亮度</h3>
+<ul>
+<li>Amp 區的 <span class="ui">Amp Vel.</span>（力度靈敏度）拉高：<b>重劈比較大聲</b>。</li>
+<li>Filter 1 選 Low Pass，Cutoff 放中間；把 <span class="ui">Velocity</span> 連到 <b>Filter 1 Cutoff</b>，藍色滑桿拉上去：<b>重劈比較亮</b>。</li>
+</ul>
+
+<h3>5-4　一點咬勁與滑音</h3>
+<ul>
+<li>FX 區選一個<b>屬於 Scene A 的欄位</b>（通常標示為 A1），右鍵 → <b>Distortion</b>，<span class="ui">Mix</span> <b>10～20%</b>。</li>
+<li><span class="ui">Bend Depth</span> 的 <b>Up 設 5～7</b>（比 B 小，避免刺的時候太刺耳）。</li>
+</ul>
+
+<h3>5-5　（進階選做）撞擊瞬間的「鏘」</h3>
+<p>Mixer 裡有一個 <span class="ui">Noise Oscillator</span> 聲道。讓它只在一開始響一下：</p>
+<div class="step"><div class="n">1</div><div class="c">把 Filter EG 設成很短：Attack 0、Decay 約 <b>40 ms</b>、Sustain 0、Release 約 40 ms。</div></div>
+<div class="step"><div class="n">2</div><div class="c">Noise Oscillator 的音量先調到 0；把 <span class="ui">Filter EG</span> 連到 <b>Noise 的音量</b>，藍色滑桿拉到約一半。</div></div>
+<div class="step"><div class="n">3</div><div class="c">因為 Filter EG 同時也會推動濾波器，把 FEG 的 <span class="ui">&gt;F1</span>、<span class="ui">&gt;F2</span> 調到 0，只讓它控制 Noise。</div></div>
+
+<h2>6　共用效果：質感的來源</h2>
+<p>這兩個效果放在<b>全域（Global）欄位</b>（通常標示為 G1、G2），劈和揮都會一起套用：</p>
+<table>
+<thead><tr><th style="width:18%">效果</th><th style="width:18%">欄位</th><th>建議設定</th></tr></thead>
+<tbody>
+<tr><td><b>Reverb 2</b></td><td>G1</td><td>殘響時間約 <b>2～3 秒</b>，<span class="ui">Mix</span> <b>20～30%</b>：聲音像在大空間裡</td></tr>
+<tr><td><b>Delay</b></td><td>G2</td><td>選 ping-pong 或左右交替的設定，時間約 1/8 拍，<span class="ui">Mix</span> <b>10～15%</b>：劈完有回聲尾巴</td></tr>
+</tbody>
+</table>
+<p>操作：在 FX 區上方的效果欄位上<b>右鍵 → 選效果</b>；<b>雙擊</b>欄位可以開關該效果，方便比較有和沒有的差別。</p>
+<p class="small">欄位名稱（A1、B1、G1……）手冊文字沒有寫明，以你畫面上看到的為準。重點是：Chorus 放 B 的欄位、Distortion 放 A 的欄位、Reverb 和 Delay 放全域欄位。</p>
+
+<h2>7　存檔</h2>
+<div class="step"><div class="n">1</div><div class="c">按最上方的 <span class="ui">Save</span>（或 <code>Ctrl＋S</code>）。</div></div>
+<div class="step"><div class="n">2</div><div class="c"><b>Name</b> 填 <code>Musicsword 能量劍</code>；<b>Category</b> 輸入 <code>Musicsword</code>（可以直接打新的分類）。</div></div>
+<div class="step"><div class="n">3</div><div class="c">之後要改版，可以另存成 <code>Musicsword 能量劍 v2</code>，保留舊版方便比較。</div></div>
+<p>下次打開 Surge，在 Patch 瀏覽器的 <b>User Patches</b> 裡就找得到。</p>
+
+<h2>8　實際測試</h2>
+<p>跟 Claude 說「跑巡檢」，手機會自動做一遍所有動作（約 25 秒）。邊聽邊對照：</p>
+<table>
+<thead><tr><th style="width:24%">巡檢階段</th><th>應該聽到</th></tr></thead>
+<tbody>
+<tr><td>1. 音階</td><td>由低到高 11 個<b>撞擊亮音</b>，每個都有尾音和回聲</td></tr>
+<tr><td>2. 力道</td><td>輕 → 中 → 重，<b>一次比一次大聲、明亮</b></td></tr>
+<tr><td>3. 揮</td><td>出現<b>嗡鳴長音</b>；快揮時明顯變大、變亮、變寬</td></tr>
+<tr><td>4. 邊揮邊換音</td><td>嗡鳴的音高跟著改變</td></tr>
+<tr><td>5. 停</td><td>嗡鳴在約半秒內<b>平順淡出</b>，沒有突然斷掉</td></tr>
+<tr><td>6. 刺</td><td>音高<b>往上衝再滑回來</b></td></tr>
+<tr><td>7. 按鈕</td><td>換音組後，同樣的撞擊音換成不同的音階</td></tr>
+</tbody>
+</table>
+
+<h2>9　常見問題</h2>
+<table>
+<thead><tr><th style="width:32%">狀況</th><th>檢查</th></tr></thead>
+<tbody>
+<tr><td>完全沒聲音</td><td>Audio/MIDI Settings 的 MIDI 輸入有沒有勾 <code>MotionInstrument</code>；Output 裝置對不對；點虛擬鍵盤有沒有聲音</td></tr>
+<tr><td>劈和揮聽起來一樣</td><td>Scene Mode 是不是 <b>Channel Split</b>、Split 是不是 <b>1</b>；是不是只調了其中一個 Scene</td></tr>
+<tr><td>揮沒聲音，劈正常</td><td>Split 設太大（例如 2）；或 Amp Gain 太低，而 Expression 沒有連上</td></tr>
+<tr><td>揮的音量不會變</td><td>Expression → Amp Gain 的藍色滑桿有沒有拉；Gain 本身是不是已經拉滿（沒有空間再往上推）</td></tr>
+<tr><td>劈只有很短的「啪」</td><td>Scene A 的 <b>Release</b> 拉長到 400 ms 以上</td></tr>
+<tr><td>聲音破掉、太大聲</td><td>最上方的 <span class="ui">Global Volume</span> 調低；Distortion 的 Mix 調低；Unison 太多也會變大聲</td></tr>
+<tr><td>刺沒有滑音</td><td>兩個 Scene 的 Bend Depth Up 是不是還是預設的小數值</td></tr>
+<tr><td>有聲音但很混濁</td><td>Reverb Mix 調低；Scene B 的 Osc 3（低音）音量調低</td></tr>
+</tbody>
+</table>
+
+<h2>附錄　一頁速查表</h2>
+<table>
+<thead><tr><th style="width:22%">項目</th><th style="width:39%">Scene A（劈）</th><th>Scene B（揮）</th></tr></thead>
+<tbody>
+<tr><td>振盪器</td><td>Osc 1 FM2 或 String；Osc 2、3 靜音</td><td>Osc 1 Classic（Unison 3、Detune 12）；Osc 2 Classic −12；Osc 3 Sine −12</td></tr>
+<tr><td>濾波器</td><td>Low Pass，Cutoff 中</td><td>Low Pass，Cutoff 中偏低，Resonance 30%</td></tr>
+<tr><td>Amp EG</td><td>A 0／D 400–800 ms／S 0／R 400–800 ms</td><td>A 50–100 ms／S 100%／R 300–500 ms</td></tr>
+<tr><td>調變</td><td>Velocity → Cutoff；Amp Vel. 拉高</td><td>Expression → Amp Gain（滿）、Cutoff（半）；Modwheel → Unison Detune（少）</td></tr>
+<tr><td>Bend Depth Up</td><td>5～7</td><td>12</td></tr>
+<tr><td>Scene 效果</td><td>Distortion，Mix 10–20%</td><td>Chorus，Mix 30%</td></tr>
+<tr><td>全域效果</td><td colspan="2">Reverb 2（2–3 秒，Mix 20–30%）＋ Delay（1/8，Mix 10–15%）</td></tr>
+<tr><td>Scene Mode</td><td colspan="2"><b>Channel Split，Split＝1</b></td></tr>
+</tbody>
+</table>
+<p class="small">資料來源：Surge XT 1.3 官方手冊（surge-synthesizer.github.io/manual-xt）與本專案 <code>phone_app/td/td_logic.py</code> 的送出規則。手冊沒有寫明的地方（Split 控制項位置、效果欄位名稱、選單文字）已在文中註明，請以實際畫面為準。數值都是起點，聽了覺得不對就照自己的耳朵調。</p>
+
+</body>
+</html>

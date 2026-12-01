@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Musicsword 技術邏輯簡報</title>
+<style>
+@font-face{font-family:'TCSerif';src:url('file:///C:/Windows/Fonts/NotoSerifTC-VF.ttf') format('truetype');font-weight:200 900}
+@page{size:1280px 720px;margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:'TCSerif',serif;color:#111;font-weight:400;-webkit-print-color-adjust:exact;print-color-adjust:exact;counter-reset:pg}
+.slide{width:1280px;height:720px;padding:76px 84px 96px;position:relative;overflow:hidden;page-break-after:always;break-after:page;background:#fff;display:flex;flex-direction:column;gap:30px;counter-increment:pg}
+.slide:last-child{page-break-after:auto;break-after:auto}
+.foot{position:absolute;left:84px;right:84px;bottom:34px;display:flex;justify-content:space-between;font-size:14px;color:#555;border-top:1px solid #ccc;padding-top:10px}
+.foot .n::after{content:counter(pg)}
+p{margin:0}
+.eyebrow{font-size:16px;font-weight:600;letter-spacing:.2em;color:#555}
+h1{font-size:64px;font-weight:700;line-height:1.15;margin:0;letter-spacing:.01em}
+h2{font-size:40px;font-weight:700;line-height:1.3;margin:0}
+h3{font-size:25px;font-weight:600;line-height:1.35;margin:0}
+.head{display:flex;flex-direction:column;gap:10px}
+.lead{font-size:23px;line-height:1.6;color:#333}
+.body{font-size:23px;line-height:1.6}
+.small{font-size:18px;line-height:1.55;color:#555}
+b,.b{font-weight:700}
+.mono{font-family:Consolas,'TCSerif',monospace}
+.row{display:flex;gap:24px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.card{border-top:2px solid #111;padding:16px 4px 0;display:flex;flex-direction:column;gap:8px}
+.card .k{font-size:17px;font-weight:600;letter-spacing:.06em;color:#555}
+.card .t{font-size:20px;line-height:1.6;color:#333}
+.box{border:1px solid #111;padding:18px 20px;display:flex;flex-direction:column;gap:6px}
+.box.strong{border-width:3px}
+.box.fill{background:#f2f2f2;border-color:#f2f2f2}
+table{border-collapse:collapse;width:100%;font-size:20px;line-height:1.5}
+th{font-weight:600;text-align:left;padding:9px 12px;border-top:2px solid #111;border-bottom:1px solid #111}
+td{padding:9px 12px;border-bottom:1px solid #d4d4d4;vertical-align:top}
+tr:last-child td{border-bottom:1px solid #111}
+.big{font-size:60px;font-weight:700;line-height:1;letter-spacing:-.01em}
+.spacer{flex:1}
+/* diagram */
+.flow{display:flex;align-items:stretch}
+.flow .box{flex:1}
+.arrow{width:100px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:15px;color:#333;text-align:center;line-height:1.35}
+.arrow .ln{width:72px;height:0;border-top:1.5px solid #111;position:relative}
+.arrow .ln::after{content:'';position:absolute;right:-1px;top:-6px;border-left:10px solid #111;border-top:5px solid transparent;border-bottom:5px solid transparent}
+.dash{border-top:1.5px dashed #111;padding-top:10px;font-size:16px}
+.code{background:#f2f2f2;font-family:Consolas,'TCSerif',monospace;font-size:17px;line-height:1.7;padding:22px 26px;white-space:pre;border-left:3px solid #111}
+.code .c{color:#666}
+/* bars */
+.bars{display:flex;flex-direction:column;gap:14px}
+.br{display:grid;grid-template-columns:300px 580px 1fr;gap:28px;align-items:center;font-size:21px}
+.tr{height:26px;background:#ececec;position:relative}
+.bf{position:absolute;top:0;height:26px;background:#111}
+.bf.g{background:#8a8a8a}
+.sec{justify-content:center;gap:18px}
+.sec .num{font-size:120px;font-weight:200;line-height:1;color:#bbb}
+.rule{width:96px;border-top:3px solid #111}
+img.sk{width:500px;height:263px;object-fit:contain;border:1px solid #d4d4d4}
+</style>
+</head>
+<body>
+
+<!-- 1 cover -->
+<section class="slide" style="justify-content:center;gap:22px">
+<p class="eyebrow">MUSICSWORD · 技術邏輯</p>
+<h1 style="font-size:84px">Musicsword</h1>
+<div class="rule"></div>
+<h2 style="font-weight:600">一把沒有劍身的劍</h2>
+<p class="lead" style="max-width:820px">揮劍的動作就是演奏法。本簡報說明從感測器、姿態融合、動作辨識到即時合成的完整技術路徑。</p>
+<p class="small" style="margin-top:18px">ESP32-S3　·　BMI270 + GY-271　·　TouchDesigner　·　Surge XT</p>
+</section>
+
+<!-- 2 principles -->
+<section class="slide">
+<div class="head"><p class="eyebrow">設計目標</p><h2>是樂器，不是音效玩具</h2></div>
+<p class="lead">每一條音樂需求，都對應一個可量測的技術手段。後面的設計都是為了守住這四點。</p>
+<div class="g4" style="margin-top:12px">
+<div class="card"><h3>可以安靜</h3><p class="t">靜止時聲音衰減到無聲</p><p class="k">角速度 ≈ 0 → CC11 歸零、Note Off</p></div>
+<div class="card"><h3>有音高</h3><p class="t">劍尖越高，音越高</p><p class="k">仰角 → 五聲音階量化</p></div>
+<div class="card"><h3>有表情</h3><p class="t">用力揮與輕揮，聲音不同</p><p class="k">力道 → velocity；揮速 → CC</p></div>
+<div class="card"><h3>可以練</h3><p class="t">同一動作，每次結果相同</p><p class="k">決定性映射，不用隨機音效樣本</p></div>
+</div>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 3 arch -->
+<section class="slide">
+<div class="head"><p class="eyebrow">系統架構</p><h2>Input → Mapping → Sound</h2></div>
+<div class="flow" style="margin-top:8px">
+<div class="box"><p class="small b">INPUT</p><h3>劍柄</h3><p class="small">ESP32-S3<br>BMI270 + GY-271<br>按鈕・震動・LED</p></div>
+<div class="arrow"><span>OSC :9000</span><div class="ln"></div><span>Wi‑Fi</span></div>
+<div class="box strong" style="flex:1.3"><p class="small b">MAPPING</p><h3>TouchDesigner</h3><p class="small">濾波、門檻<br>辨識劈／刺／揮／靜止<br>轉成 MIDI</p></div>
+<div class="arrow"><span>MIDI</span><div class="ln"></div></div>
+<div class="box" style="flex:.8"><p class="small b">VIRTUAL</p><h3>loopMIDI</h3><p class="small">電腦內的<br>虛擬 MIDI 線</p></div>
+<div class="arrow"><span>MIDI</span><div class="ln"></div></div>
+<div class="box"><p class="small b">SOUND</p><h3>Surge XT</h3><p class="small">即時合成<br>ASIO → 喇叭</p></div>
+</div>
+<div class="dash" style="width:760px">← <b>OSC :9001 燈光指令</b>：TouchDesigner 把「彈了什麼」回傳劍柄</div>
+<p class="lead">劍柄只負責感測與回饋；<b>判斷全在電腦端</b>，門檻改了存檔就生效，不必重新燒錄 ESP32。</p>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 4 languages -->
+<section class="slide">
+<div class="head"><p class="eyebrow">訊號鏈</p><h2>資料一路換了三次語言</h2></div>
+<table>
+<tr><th style="width:12%">語言</th><th style="width:26%">路段</th><th style="width:28%">內容</th><th>例子</th></tr>
+<tr><td class="b">OSC</td><td>劍柄 → TouchDesigner</td><td>地址＋小數，UDP 封包</td><td class="mono">/sword/gyro 0.3 5.2 -0.4</td></tr>
+<tr><td class="b">MIDI</td><td>TouchDesigner → Surge XT</td><td>音樂指令，不是聲音</td><td>ch1 Note On 67，力道 100</td></tr>
+<tr><td class="b">音訊</td><td>Surge XT → 喇叭</td><td>每秒 48 000 個取樣點</td><td>ASIO，buffer 128 ≈ 2.7 ms</td></tr>
+</table>
+<div class="g2" style="margin-top:6px">
+<div class="card"><p class="k">為什麼用 UDP</p><p class="t">不等確認所以快；掉一包沒關係，下一包 5–10 ms 後就到。</p></div>
+<div class="card"><p class="k">為什麼走 MIDI</p><p class="t">判斷集中在 TouchDesigner，日後換合成器不必改劍柄。</p></div>
+</div>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 5 section hw -->
+<section class="slide sec">
+<p class="num">01</p>
+<h1 style="font-size:60px">硬體</h1>
+<p class="lead" style="font-size:22px">劍柄裡的感測、電源與驅動電路</p>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 6 hilt -->
+<section class="slide">
+<div class="head"><p class="eyebrow">劍柄配置</p><h2>由劍尖到柄尾，每個位置都有理由</h2></div>
+<div class="row" style="gap:36px;align-items:flex-start">
+<img class="sk" src="../../references/images/S__8331303.jpg" alt="劍柄手繪草圖">
+<table style="flex:1">
+<tr><th style="width:40%">元件</th><th>擺放原則</th></tr>
+<tr><td>WS2812 ×8</td><td>繞護手，半透明外蓋柔光</td></tr>
+<tr><td>GY-271 磁力計</td><td>離馬達、電池 3–5 cm 以上</td></tr>
+<tr><td>BMI270 IMU</td><td>X 軸對齊中心線，螺絲鎖死</td></tr>
+<tr><td>按鈕</td><td>拇指自然按到的位置</td></tr>
+<tr><td>震動馬達</td><td>貼握把，泡棉隔開 IMU</td></tr>
+<tr><td>1S 鋰電池</td><td>放柄尾，重心靠近手</td></tr>
+</table>
+</div>
+<p class="lead">外殼 3D 列印成兩半、螺絲固定；預留 USB-C，可充電，Wi‑Fi 失效時也能直接接線。</p>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 7 fusion -->
+<section class="slide">
+<div class="head"><p class="eyebrow">感測與姿態融合</p><h2>兩顆感測器，一個姿態</h2></div>
+<div class="flow" style="align-items:center">
+<div style="display:flex;flex-direction:column;gap:14px;width:300px">
+<div class="box"><p class="small b">BMI270 · 0x68</p><p class="small">加速度＋角速度，200 Hz<br>負責偵測揮砍</p></div>
+<div class="box"><p class="small b">GY-271 · 0x0D</p><p class="small">三軸地磁，50–100 Hz<br>當水平方向的指北針</p></div>
+</div>
+<div class="arrow"><span>I²C</span><div class="ln"></div></div>
+<div class="box strong"><p class="small b">ESP32-S3</p><h3>Madgwick 9 軸融合</h3><p class="small">加速度、角速度、磁場<br>含傾斜補償</p></div>
+<div class="arrow"><span>OSC</span><div class="ln"></div><span>100–200 Hz</span></div>
+<div class="box"><p class="small b">OUTPUT</p><h3>姿態＋動態</h3><p class="small">仰角 pitch、側傾 roll<br>水平 yaw、角速度、加速度</p></div>
+</div>
+<div class="g2">
+<p class="body"><b>為什麼加磁力計：</b>只靠陀螺儀積分，水平方向會越來越漂。</p>
+<p class="body"><b>目前的取捨：</b>磁力計易受馬達、電池線、鐵架干擾，聲音先只用 pitch、roll 與揮速。</p>
+</div>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 8 power -->
+<section class="slide">
+<div class="head"><p class="eyebrow">電源樹</p><h2>電池進來，分成兩條電源軌</h2></div>
+<div class="g2">
+<div class="box"><p class="small b">VBAT 軌 · 3.0–4.2 V</p><h3>LED、震動馬達</h3><p class="small">耗電大、突波型負載，直接吃電池原始電壓</p></div>
+<div class="box"><p class="small b">3V3 軌 · LDO 穩壓</p><h3>ESP32、BMI270、GY-271</h3><p class="small">精密元件，只能吃 3.3 V（BMI270 上限約 3.6 V）</p></div>
+</div>
+<div class="g3">
+<div class="card"><p class="k">防重開機</p><p class="t">馬達突波不會拉低 3.3 V，避免 brownout</p></div>
+<div class="card"><p class="k">電平相容</p><p class="t">LED 吃 VBAT，3.3 V 資料訊號剛好讀得到</p></div>
+<div class="card"><p class="k">少發熱</p><p class="t">LDO 壓差全變成熱：<span style="white-space:nowrap">P = (Vin − 3.3) × I</span></p></div>
+</div>
+<p class="small">電池須帶保護板（過充、過放、短路）；開關串在正極，額定 ≥ 0.5 A，最好 1 A；所有 GND 共地。</p>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 9 pins -->
+<section class="slide">
+<div class="head"><p class="eyebrow">腳位分配</p><h2>Adafruit Feather ESP32-S3 接線</h2></div>
+<table>
+<tr><th style="width:16%">腳位</th><th style="width:22%">接到</th><th style="width:20%">中間元件</th><th>理由</th></tr>
+<tr><td class="b">STEMMA QT</td><td>BMI270 → GY-271</td><td>Qwiic 菊鏈</td><td>I²C 免焊，位址 0x68／0x0D 不衝突</td></tr>
+<tr><td class="b">BAT</td><td>LED VDD、馬達 +</td><td>—</td><td>VBAT 軌，大電流直接吃電池</td></tr>
+<tr><td class="b">GPIO5</td><td>WS2812 DIN</td><td>330 Ω</td><td>RMT 驅動；電阻阻尼振鈴</td></tr>
+<tr><td class="b">GPIO6</td><td>按鈕 → GND</td><td>內部上拉</td><td>主動低電位，按下＝LOW；去彈跳 20–30 ms</td></tr>
+<tr><td class="b">GPIO9</td><td>NPN 基極</td><td>1 kΩ＋10 kΩ</td><td>LEDC PWM 控制震動強度</td></tr>
+</table>
+<p class="lead"><b>選腳原則：</b>避開開機綁定腳 GPIO0／45／46、原生 USB 的 GPIO19／20，以及接了板載 LED 的 D13。</p>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 10 motor -->
+<section class="slide">
+<div class="head"><p class="eyebrow">震動馬達驅動</p><h2>GPIO 只出 2.5 mA，推動 100 mA 馬達</h2></div>
+<div class="row" style="gap:40px;align-items:flex-start">
+<div class="box fill" style="flex:1.1;gap:10px">
+<p class="small b">計算：讓電晶體深度飽和</p>
+<p class="mono" style="font-size:19px;line-height:1.85">I_B = (3.3 − 0.7) / 1 kΩ − 0.07 ≈ 2.5 mA<br>β_forced = 100 mA / 2.5 mA = 40<br>h_FE,min ≈ 100 ≥ 2 × 40　→ 深度飽和<br>P_Q = 0.2 V × 0.1 A = 20 mW<br>D_max = 3.0 V / 4.2 V ≈ 0.71</p>
+</div>
+<table style="flex:1">
+<tr><th style="width:32%">元件</th><th>作用</th></tr>
+<tr><td>S8050 NPN</td><td>低側開關</td></tr>
+<tr><td>R3 1 kΩ</td><td>限制基極電流，保護 GPIO</td></tr>
+<tr><td>R4 10 kΩ</td><td>開機時下拉，馬達不亂震</td></tr>
+<tr><td>1N4148</td><td>飛輪二極體，吸收 L·di/dt 尖峰</td></tr>
+</table>
+</div>
+<p class="lead">PWM 上限 70%、頻率 20 kHz 以上；劈下去時送 30–60 ms 短脈衝，<b>duty 大小代表力道</b>。</p>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 11 i2c -->
+<section class="slide">
+<div class="head"><p class="eyebrow">關鍵驗算 1／2</p><h2>I²C 匯流排跑 400 kHz 夠不夠快</h2></div>
+<div class="row" style="gap:56px;align-items:center">
+<div style="width:340px"><p class="big">127 ns</p><p class="body" style="margin-top:10px">上升時間，<b>低於 Fast-mode 上限 300 ns</b></p></div>
+<div class="box fill" style="flex:1;gap:10px">
+<p class="mono" style="font-size:19px;line-height:1.85">t_r = RC · ln(7/3) ≈ 0.847 · R_P · C_b<br>R_P = 2.2 kΩ ∥ 4.7 kΩ ≈ 1.5 kΩ<br>C_b ≈ 100 pF（三片板子＋杜邦線，保守估）<br>t_r ≈ 0.847 × 1.5 kΩ × 100 pF ≈ 127 ns<br>I_OL = 3.3 V / 1.5 kΩ ≈ 2.2 mA（規範 ≤ 3 mA）</p>
+</div>
+</div>
+<p class="lead">I²C 是開汲極匯流排，靠上拉電阻把線充回高電位，所以 RC 決定上升時間。結論：兩片板子的上拉直接並聯，不用拆電阻；杜邦線保持約 10 cm。</p>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 12 ws2812 -->
+<section class="slide">
+<div class="head"><p class="eyebrow">關鍵驗算 2／2</p><h2>LED 為什麼吃電池電壓，而不是 5 V</h2></div>
+<p class="lead">WS2812 判斷資料為「1」的門檻是 <b>V_IH ≥ 0.7 × VDD</b>；ESP32 輸出的高電位約 3.3 V。</p>
+<table>
+<tr><th style="width:28%">LED 供電 VDD</th><th style="width:24%">門檻 0.7 × VDD</th><th>3.3 V 訊號能否辨識</th></tr>
+<tr><td>USB 5.0 V</td><td>3.50 V</td><td><b>不行</b>，3.3 &lt; 3.5，時好時壞</td></tr>
+<tr><td>VBAT 4.2 V（充飽）</td><td>2.94 V</td><td>可以，餘裕 0.36 V</td></tr>
+<tr><td>VBAT 3.7 V（中段）</td><td>2.59 V</td><td>可以，餘裕 0.71 V</td></tr>
+</table>
+<p class="lead">吃 VBAT 省掉升壓與電平轉換電路。代價：電量低於 3.6 V 時藍、白色先變暗，正好當作「該充電了」的提示。</p>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 13 battery -->
+<section class="slide">
+<div class="row" style="justify-content:space-between;align-items:flex-end">
+<div class="head"><p class="eyebrow">功耗與續航</p><h2>平均約 170 mA</h2></div>
+<div style="text-align:right"><p class="big">4.7 h</p><p class="small" style="margin-top:6px">1000 mAh × 0.8 ÷ 170 mA</p></div>
+</div>
+<div class="bars">
+<div class="br"><span>ESP32-S3 Wi‑Fi 持續傳送</span><div class="tr"><div class="bf" style="left:0;width:540px"></div></div><span class="mono">110 mA</span></div>
+<div class="br"><span>WS2812 ×8（亮度 30%）</span><div class="tr"><div class="bf" style="left:0;width:235px"></div></div><span class="mono">48 mA</span></div>
+<div class="br"><span>震動馬達（約 10% 時間）</span><div class="tr"><div class="bf" style="left:0;width:49px"></div></div><span class="mono">10 mA</span></div>
+<div class="br"><span>LDO、上拉、感測器</span><div class="tr"><div class="bf" style="left:0;width:20px"></div></div><span class="mono">≈ 4 mA</span></div>
+</div>
+<p class="lead">Wi‑Fi 關閉省電模式是耗電主因，這是<b>為了降低延遲的刻意取捨</b>。500 mAh 只撐約 2.4 h，所以選 1000 mAh，展示會備第二顆輪替。</p>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 14 section sw -->
+<section class="slide sec">
+<p class="num">02</p>
+<h1 style="font-size:60px">軟體</h1>
+<p class="lead" style="font-size:22px">從揮劍動作，到音符與燈光</p>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 15 mapping -->
+<section class="slide">
+<div class="head"><p class="eyebrow">演奏法對照</p><h2>六種動作，各自翻成一種 MIDI 訊息</h2></div>
+<table>
+<tr><th style="width:10%">動作</th><th style="width:30%">感測依據</th><th style="width:30%">送出的訊息</th><th>聽到的</th></tr>
+<tr><td class="b">仰角</td><td>pitch −60°～+60°</td><td>選音高，量化成五聲音階</td><td>越高越高音，不會難聽</td></tr>
+<tr><td class="b">劈</td><td>加速度幅值超過門檻</td><td>ch1 Note On，velocity＝力道</td><td>清脆短音，越用力越亮</td></tr>
+<tr><td class="b">揮</td><td>角速度幅值 √(x²+y²+z²)</td><td>ch2 Note On ＋ CC11</td><td>拉弦持續音，越快越響</td></tr>
+<tr><td class="b">刺</td><td>沿劍柄 X 軸的加速度</td><td>Pitch Bend</td><td>滑音或跳高一截</td></tr>
+<tr><td class="b">靜止</td><td>角速度 ≈ 0</td><td>CC11 → 0，再 Note Off</td><td>慢慢淡出到安靜</td></tr>
+<tr><td class="b">按鈕</td><td>短按 &lt; 500 ms／長按 &gt; 1 s</td><td>換音組／All Notes Off</td><td>換一組音／全部重來</td></tr>
+</table>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 16 td-net -->
+<section class="slide">
+<div class="head"><p class="eyebrow">TouchDesigner 節點網路</p><h2>收、分、整理、判斷送出</h2></div>
+<div class="g4">
+<div class="card"><p class="k">① 收</p><h3>OSC In CHOP</h3><p class="t">Port 9000，每個 OSC 地址變成 channel</p></div>
+<div class="card"><p class="k">② 分</p><h3>Select CHOP ×4</h3><p class="t">角度、角速度、加速度、按鈕各走一條</p></div>
+<div class="card"><p class="k">③ 整理</p><h3>Math・Lag・Trigger</h3><p class="t">角度轉音階序號；揮速抹平抖動；加速度過門檻出脈衝</p></div>
+<div class="card"><p class="k">④ 判斷送出</p><h3>CHOP Execute</h3><p class="t">Python 決定送 Note 或 CC，交給 MIDI Out CHOP</p></div>
+</div>
+<div class="box fill" style="flex-direction:row;align-items:baseline;gap:24px">
+<p class="small b" style="white-space:nowrap">分工原則</p>
+<p class="body"><b style="font-size:22px">連續的用節點，事件的用 Python。</b>　揮速是連續數值，適合 CHOP；「劈」在某一刻只發生一次，要送 Note On、過一下再 Note Off，用 Python 處理狀態與計時最清楚。</p>
+</div>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 17 code -->
+<section class="slide">
+<div class="head"><p class="eyebrow">核心邏輯（示意）</p><h2>仰角選音，劈下去才發聲</h2></div>
+<div class="row" style="gap:36px;align-items:flex-start">
+<div class="code" style="width:680px">PENTA = [0, 2, 4, 7, 9]      <span class="c"># 五聲音階</span>
+def angle_to_note(idx, root=60):
+    return root + 12*(idx//5) + PENTA[idx%5]
+
+def onOffToOn(channel, ...):  <span class="c"># 劈的脈衝</span>
+    if channel.name == 'strike':
+        note = angle_to_note(pitch_idx)
+        vel  = min(127, acc_mag * 8)
+        midi.sendNoteOn(1, note, vel)
+        led.sendOSC('/led/flash', [vel/127])
+        <span class="c"># 6 格後送 Note Off</span></div>
+<div style="flex:1;display:flex;flex-direction:column;gap:22px">
+<div class="card"><p class="k">換算一例</p><p class="t">idx = 7 → 60 + 12 + 4 = <b>76（E5）</b></p></div>
+<div class="card"><p class="k">為什麼五聲音階</p><p class="t">任兩個音都和諧，怎麼揮都不難聽</p></div>
+<div class="card"><p class="k">待實測</p><p class="t">門檻、力道係數 ×8、數值範圍</p></div>
+</div>
+</div>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 18 surge -->
+<section class="slide">
+<div class="head"><p class="eyebrow">Surge XT 設定</p><h2>MIDI 進來，就像有人在彈鍵盤</h2></div>
+<div class="g3">
+<div class="card"><p class="k">Channel Split</p><h3>兩種聲音</h3><p class="t">ch1 → Scene A 金屬共鳴的敲擊<br>ch2 → Scene B 拉弓式持續音</p></div>
+<div class="card"><p class="k">Macro 當中間人</p><h3>MIDI Learn</h3><p class="t">CC11 → Macro 1，CC1 → Macro 2；換音色只改 Macro，TouchDesigner 不用動</p></div>
+<div class="card"><p class="k">Pitch Bend ±12</p><h3>刺的滑音</h3><p class="t">設成一個八度，刺的滑音才明顯</p></div>
+</div>
+<div class="flow">
+<div class="box"><p class="small b">開始揮</p><p class="body">Note On（ch2）</p><p class="small">弓碰到弦</p></div>
+<div class="arrow"><div class="ln"></div></div>
+<div class="box strong"><p class="small b">揮的過程</p><p class="body">持續送 CC11</p><p class="small">運弓力道＝音量</p></div>
+<div class="arrow"><div class="ln"></div></div>
+<div class="box"><p class="small b">停住</p><p class="body">CC11 → 0，Note Off</p><p class="small">收弓、淡出</p></div>
+</div>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 19 led -->
+<section class="slide">
+<div class="head"><p class="eyebrow">燈光回饋</p><h2>燈光吃聲音的同一份資料</h2></div>
+<div class="row" style="gap:36px;align-items:flex-start">
+<table style="flex:1.3">
+<tr><th style="width:30%">聲音參數</th><th style="width:30%">OSC 地址</th><th>燈光表現</th></tr>
+<tr><td>音高</td><td class="mono">/led/hue</td><td>暖色變冷色</td></tr>
+<tr><td>劈的力道</td><td class="mono">/led/flash</td><td>閃光後漸暗</td></tr>
+<tr><td>揮動 CC11</td><td class="mono">/led/level</td><td>持續亮度</td></tr>
+<tr><td>刺的滑音</td><td>Pitch Bend</td><td>流光往劍尖跑</td></tr>
+</table>
+<div class="box" style="flex:1"><p class="small b">ESP32 端（UDP :9001）</p><p class="small" style="line-height:1.8">漸暗由 ESP32 自己算，200–400 ms<br>固定 IP 192.168.137.50<br>0.5 秒沒收到 → 保底模式，依揮速自己發光<br>不用 delay()；8 顆 LED 更新約 0.3 ms</p></div>
+</div>
+<p class="lead">只有 TouchDesigner 知道這一刻彈了什麼，所以由它回傳。CC 變化 ≥ 3 才送，回傳量每秒只有幾十包，<b>聲音那條路一段都沒有變慢</b>。</p>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 20 section perf -->
+<section class="slide sec">
+<p class="num">03</p>
+<h1 style="font-size:60px">延遲與時程</h1>
+<p class="lead" style="font-size:22px">揮下去到聽到聲音，要多快才像樂器</p>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 21 latency -->
+<section class="slide">
+<div class="row" style="justify-content:space-between;align-items:flex-end">
+<div class="head"><p class="eyebrow">延遲預算</p><h2>從揮下去到聽到聲音</h2></div>
+<div style="text-align:right"><p class="big">20–35 ms</p><p class="small" style="margin-top:6px">預估總延遲</p></div>
+</div>
+<div class="bars">
+<div class="br"><span>BMI270 取樣</span><div class="tr"><div class="bf" style="left:0;width:145px"></div></div><span class="mono">~5 ms</span></div>
+<div class="br"><span>Wi‑Fi UDP（最不穩定）</span><div class="tr"><div class="bf g" style="left:58px;width:232px"></div></div><span class="mono">2–10 ms</span></div>
+<div class="br"><span>TouchDesigner 120 fps</span><div class="tr"><div class="bf" style="left:0;width:241px"></div></div><span class="mono">≤ 8.3 ms</span></div>
+<div class="br"><span>loopMIDI</span><div class="tr"><div class="bf" style="left:0;width:29px"></div></div><span class="mono">~1 ms</span></div>
+<div class="br"><span>Surge XT ASIO 128</span><div class="tr"><div class="bf" style="left:87px;width:493px"></div></div><span class="mono">3–20 ms</span></div>
+</div>
+<p class="small">長條表示每段延遲的可能範圍，五條使用同一比例尺。</p>
+<p class="lead">對策：關 Wi‑Fi 省電模式、用自己的熱點、ASIO buffer 128。<b>實測超過 30 ms，就把「劈」的判斷移到 ESP32 上做。</b></p>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 22 roadmap -->
+<section class="slide">
+<div class="head"><p class="eyebrow">開發順序</p><h2>一次只加一個子系統</h2></div>
+<div class="g4">
+<div class="card"><p class="k">12/2</p><h3>訊號鏈打通</h3><p class="t">揮一下電腦就出聲；量第一次延遲</p></div>
+<div class="card"><p class="k">12/9</p><h3>動作辨識</h3><p class="t">分得出四種動作；印第一版劍柄</p></div>
+<div class="card"><p class="k">12/16</p><h3>整合試玩</h3><p class="t">調音色、加震動與燈光、全部裝進劍柄</p></div>
+<div class="card"><p class="k">12/23 · W16</p><h3>期末呈現</h3><p class="t">互動展示會，觀眾直接拿起來玩</p></div>
+</div>
+<div class="g2">
+<p class="body"><b>先通後半段：</b>TouchDesigner → Surge XT 不需要劍柄，現在就能測。</p>
+<p class="body"><b>逐步測試：</b>每加一個硬體就測一次，出錯範圍只在剛加的部分。</p>
+</div>
+<div class="foot"><span>Musicsword 技術邏輯</span><span class="n"></span></div>
+</section>
+
+<!-- 23 end -->
+<section class="slide" style="justify-content:center;gap:34px">
+<p class="eyebrow">想一起討論</p>
+<h1 style="font-size:52px">揮動時，聲音成為它的劍身。</h1>
+<div class="g3" style="margin-top:10px">
+<div class="card"><p class="t">沒有劍身，聲音、震動和護手的光，夠讓人感覺到一把劍嗎？</p></div>
+<div class="card"><p class="t">「一揮就懂」和「越玩越深」，現在的分層合理嗎？</p></div>
+<div class="card"><p class="t">磁力計穩定後，水平方向該對應到什麼聲音？</p></div>
+</div>
+</section>
+
+</body>
+</html>

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Musicsword TouchDesigner × Surge XT 溝通圖解</title>
+<style>
+@font-face { font-family: "NSerifTC"; src: url("file:///C:/Windows/Fonts/NotoSerifTC-VF.ttf"); font-weight: 200 900; }
+@page { size: A4; margin: 2.2cm 2.1cm 2.3cm; @bottom-center { content: counter(page); font-family: "NSerifTC"; font-size: 9pt; color: #555; } }
+html { font-family: "NSerifTC", serif; font-weight: 400; color: #111; font-size: 10.5pt; line-height: 1.6; }
+body { margin: 0; }
+h1 { font-size: 23pt; font-weight: 700; margin: 0 0 0.2em; }
+h2 { font-size: 14pt; font-weight: 700; margin: 2em 0 0.7em; padding-bottom: 0.3em; border-bottom: 1.2px solid #111; break-after: avoid; }
+h3 { font-size: 11.5pt; font-weight: 600; margin: 1.3em 0 0.5em; break-after: avoid; }
+p { margin: 0 0 0.75em; text-align: justify; }
+b { font-weight: 600; }
+.kicker { font-size: 9.5pt; letter-spacing: 0.2em; color: #555; }
+.meta { font-size: 10pt; color: #444; margin: 0.4em 0 1.2em; }
+ul, ol { margin: 0 0 0.8em; padding-left: 1.4em; }
+li { margin-bottom: 0.35em; }
+table { width: 100%; border-collapse: collapse; margin: 0.5em 0 1em; font-size: 10pt; }
+th, td { border: 1px solid #bbb; padding: 0.5em 0.65em; text-align: left; vertical-align: top; }
+th { background: #eee; font-weight: 600; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+.figure { margin: 0.8em 0 1.1em; break-inside: avoid; }
+.cap { font-size: 9.5pt; color: #444; text-align: center; margin-top: 0.4em; }
+.box { border: 1px solid #111; padding: 0.7em 1em; margin: 0.9em 0 1em; break-inside: avoid; }
+.box.gray { border: none; background: #f2f2f2; }
+.box .t { font-weight: 700; margin-bottom: 0.3em; }
+.warn { border-left: 4px solid #b3261e; background: #fbf1f0; padding: 0.6em 1em; margin: 0.9em 0 1em; break-inside: avoid; }
+.warn .t { font-weight: 700; color: #b3261e; margin-bottom: 0.2em; }
+.eq { font-family: "Cambria Math", "Cambria", "NSerifTC", serif; text-align: center; margin: 0.5em 0 0.6em; font-size: 11pt; }
+.step { display: grid; grid-template-columns: minmax(0,52fr) minmax(0,48fr); column-gap: 1em; align-items: baseline; margin: 0.25em 0; break-inside: avoid; }
+.step > div { min-width:0; overflow-wrap:anywhere; }
+.step .m { font-family: "Cambria Math", "Cambria", "NSerifTC", serif; font-size: 10.8pt; }
+.step .r { font-size: 9.8pt; color: #333; }
+.red { color: #b3261e; font-weight: 600; }
+.blue { color: #1f5fa8; font-weight: 600; }
+.small { font-size: 9.5pt; color: #444; }
+.pb { break-before: page; }
+.keep { break-inside: avoid; }
+code { font-family: Consolas, monospace; font-size: 9.5pt; background: #f2f2f2; padding: 0 0.25em; }
+</style>
+</head>
+<body>
+<style>
+pre { font-family: Consolas, monospace; font-size: 9pt; line-height: 1.45; background: #f4f4f4; padding: 0.8em 1em; margin: 0.5em 0 1em; white-space: pre-wrap; break-inside: avoid; }
+</style>
+
+<div class="kicker">MUSICSWORD · SOFTWARE NOTES</div>
+<h1>TouchDesigner × Surge XT 溝通圖解</h1>
+<div class="meta">寫給兩個都沒用過的人　｜　劍柄 → TouchDesigner → Surge XT → 喇叭（＋燈光回傳劍柄）　｜　2026-11-23</div>
+
+<div class="box gray">
+<div class="t">一句話先講完</div>
+劍柄用 <b>OSC</b> 把感測器數字丟給 <b>TouchDesigner</b>；TouchDesigner 判斷你做了什麼動作，翻成 <b>MIDI</b>（「彈哪個音、多大力」）；MIDI 經過一條電腦裡的<b>虛擬線（loopMIDI）</b>送進 <b>Surge XT</b>；Surge XT 照著 MIDI 即時合成聲音，從喇叭出來。同時，TouchDesigner 把<b>同一份「彈了什麼」</b>再用 OSC 傳回劍柄，讓護手的 LED 跟著聲音變化。
+</div>
+
+<h2>1　整體流程：三種「語言」</h2>
+<div class="figure"><svg viewBox="0 0 910 360" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="NSerifTC" style="max-height:378px"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker><marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b3261e"/></marker></defs><rect x="190" y="20" width="560" height="200" rx="8" fill="#f6f6f6" stroke="#111" stroke-width="1.1" stroke-dasharray="5 4"/><text x="470" y="40" font-size="11.5" text-anchor="middle" font-weight="600" fill="#777">同一台筆電</text><rect x="20" y="70" width="140" height="100" rx="6" fill="#fff" stroke="#111" stroke-width="1.5"/><text x="90.0" y="116.0" font-size="12.5" text-anchor="middle" font-weight="700" fill="#111">劍柄</text><text x="90.0" y="132.0" font-size="10.5" text-anchor="middle" font-weight="400" fill="#777">ESP32-S3</text><text x="90.0" y="146.0" font-size="10" text-anchor="middle" font-weight="400" fill="#777">＋BMI270</text><rect x="220" y="70" width="150" height="100" rx="6" fill="#fff" stroke="#111" stroke-width="1.5"/><text x="295.0" y="116.0" font-size="12.5" text-anchor="middle" font-weight="700" fill="#111">TouchDesigner</text><text x="295.0" y="132.0" font-size="10.5" text-anchor="middle" font-weight="400" fill="#777">看懂動作</text><text x="295.0" y="146.0" font-size="10" text-anchor="middle" font-weight="400" fill="#777">翻成音符</text><rect x="410" y="85" width="130" height="70" rx="6" fill="#fff" stroke="#111" stroke-width="1.5"/><text x="475.0" y="116.0" font-size="12.5" text-anchor="middle" font-weight="700" fill="#111">loopMIDI</text><text x="475.0" y="132.0" font-size="10.5" text-anchor="middle" font-weight="400" fill="#777">虛擬 MIDI 線</text><rect x="580" y="70" width="150" height="100" rx="6" fill="#fff" stroke="#111" stroke-width="1.5"/><text x="655.0" y="116.0" font-size="12.5" text-anchor="middle" font-weight="700" fill="#111">Surge XT</text><text x="655.0" y="132.0" font-size="10.5" text-anchor="middle" font-weight="400" fill="#777">合成器</text><text x="655.0" y="146.0" font-size="10" text-anchor="middle" font-weight="400" fill="#777">把聲音彈出來</text><rect x="790" y="85" width="100" height="70" rx="6" fill="#fff" stroke="#111" stroke-width="1.5"/><text x="840.0" y="124.0" font-size="12.5" text-anchor="middle" font-weight="700" fill="#111">喇叭／耳機</text><line x1="160" y1="120" x2="218" y2="120" stroke="#1f5fa8" stroke-width="2" marker-end="url(#ar)"/><line x1="370" y1="120" x2="408" y2="120" stroke="#111" stroke-width="2" marker-end="url(#ar)"/><line x1="540" y1="120" x2="578" y2="120" stroke="#111" stroke-width="2" marker-end="url(#ar)"/><line x1="730" y1="120" x2="788" y2="120" stroke="#b3261e" stroke-width="2" marker-end="url(#arR)"/><text x="189" y="108" font-size="11.5" text-anchor="middle" font-weight="700" fill="#1f5fa8">OSC</text><text x="189" y="140" font-size="10" text-anchor="middle" font-weight="400" fill="#777">Wi-Fi</text><text x="389" y="108" font-size="11" text-anchor="middle" font-weight="700" fill="#111">MIDI</text><text x="559" y="108" font-size="11" text-anchor="middle" font-weight="700" fill="#111">MIDI</text><text x="759" y="108" font-size="11" text-anchor="middle" font-weight="700" fill="#b3261e">音訊</text><text x="759" y="140" font-size="10" text-anchor="middle" font-weight="400" fill="#777">ASIO</text><text x="20" y="250" font-size="11" text-anchor="start" font-weight="600" fill="#111">傳的東西長怎樣：</text><rect x="20" y="262" width="250" height="62" rx="4" fill="#fff" stroke="#777" stroke-width="1"/><text x="30" y="282" font-size="11" text-anchor="start" font-weight="400" fill="#1f5fa8">/sword/angle  32.5  -4.1</text><text x="30" y="300" font-size="11" text-anchor="start" font-weight="400" fill="#1f5fa8">/sword/gyro  0.3  5.2  -0.4</text><text x="30" y="318" font-size="11" text-anchor="start" font-weight="400" fill="#1f5fa8">/sword/btn  1</text><rect x="330" y="262" width="250" height="62" rx="4" fill="#fff" stroke="#777" stroke-width="1"/><text x="340" y="282" font-size="11" text-anchor="start" font-weight="400" fill="#111">Note On  ch1  #67  力道 100</text><text x="340" y="300" font-size="11" text-anchor="start" font-weight="400" fill="#111">CC11  ch2  = 90</text><text x="340" y="318" font-size="11" text-anchor="start" font-weight="400" fill="#111">Note Off ch2  #67</text><rect x="640" y="262" width="250" height="62" rx="4" fill="#fff" stroke="#777" stroke-width="1"/><text x="650" y="282" font-size="11" text-anchor="start" font-weight="400" fill="#b3261e">連續的聲波</text><text x="650" y="300" font-size="11" text-anchor="start" font-weight="400" fill="#b3261e">48 000 個取樣點／秒</text><text x="650" y="318" font-size="10.5" text-anchor="start" font-weight="400" fill="#777">每 128 點送一批（約 2.7 ms）</text><text x="145" y="342" font-size="10.5" text-anchor="middle" font-weight="400" fill="#777">「感測器數值」</text><text x="455" y="342" font-size="10.5" text-anchor="middle" font-weight="400" fill="#777">「彈哪個音、多大力」</text><text x="765" y="342" font-size="10.5" text-anchor="middle" font-weight="400" fill="#777">「聲音本身」</text></svg><div class="cap">圖 1　整條訊號鏈。藍＝OSC（網路），黑＝MIDI（電腦內部），紅＝音訊。</div></div>
+<p>整條路上的資料換了三次「語言」，每一段只負責一件事：</p>
+<table>
+<thead><tr><th style="width:14%">語言</th><th style="width:24%">在哪一段</th><th>內容是什麼</th></tr></thead>
+<tr><td><b>OSC</b></td><td>劍柄 → TouchDesigner</td><td>一串「地址＋數字」，例如 <code>/sword/gyro 0.3 5.2 -0.4</code>。透過 Wi-Fi（UDP 封包）傳送，數字可以有小數，精度高。</td></tr>
+<tr><td><b>MIDI</b></td><td>TouchDesigner → Surge XT</td><td>音樂指令，例如「第 1 頻道，按下 67 號音，力道 100」。<b>MIDI 本身不是聲音</b>，像是樂譜或鋼琴的按鍵訊號。</td></tr>
+<tr><td><b>音訊</b></td><td>Surge XT → 喇叭</td><td>真正的聲波數位取樣，每秒 48 000 個點，由音效卡（ASIO 驅動）輸出。</td></tr>
+</table>
+<p><b>為什麼不讓劍柄直接送 MIDI？</b>因為「劈」「揮」「刺」的判斷需要一直調整門檻、看曲線、改規則。在 TouchDesigner 裡改，存檔馬上生效，數值也看得到；寫在 ESP32 裡，每改一次就要重新燒錄。</p>
+
+<h2>2　先認識名詞</h2>
+<table>
+<thead><tr><th style="width:22%">名詞</th><th>意思</th></tr></thead>
+<tr><td><b>IP 位址／Port</b></td><td>IP 是「哪一台電腦」，Port 是「那台電腦的哪一扇門」。劍柄要知道筆電的 IP（例如 192.168.137.1），並把資料送到約定好的 Port（本文用 <b>9000</b>）。</td></tr>
+<tr><td><b>UDP</b></td><td>OSC 常用的網路傳輸方式。不確認對方有沒有收到，所以<b>快</b>；偶爾掉一包也沒關係，因為下一包 5–10 ms 後就到了。</td></tr>
+<tr><td><b>CHOP</b></td><td>TouchDesigner 裡處理「隨時間變化的數字」的節點，每條數據稱為一個 <b>channel</b>。感測器數值、MIDI 都是 CHOP 的工作。</td></tr>
+<tr><td><b>DAT</b></td><td>TouchDesigner 裡處理文字和表格的節點，也可以放 Python 程式。本文用 <b>CHOP Execute DAT</b> 在數值變化時執行 Python。</td></tr>
+<tr><td><b>Note On／Off</b></td><td>MIDI 的「按下／放開某個音」。帶兩個數：<b>音高</b>（0–127，60＝中央 C）與 <b>力道 velocity</b>（1–127）。</td></tr>
+<tr><td><b>CC（Control Change）</b></td><td>MIDI 的「旋鈕」，編號 0–127，每個旋鈕的值 0–127。本文用 CC1、CC11 表示揮的快慢。</td></tr>
+<tr><td><b>MIDI 頻道</b></td><td>1–16 條獨立的「頻道」，像 16 位樂手。本文用 ch1 送敲擊、ch2 送拉弦，讓 Surge XT 分成兩種聲音。</td></tr>
+<tr><td><b>Pitch Bend</b></td><td>MIDI 的「滑音輪」，讓音高連續往上或往下滑。</td></tr>
+<tr><td><b>虛擬 MIDI 埠</b></td><td>Windows 沒有內建「程式 A 的 MIDI 傳給程式 B」的功能，<b>loopMIDI</b> 會建立一條電腦內部的虛擬線來接起兩個程式。</td></tr>
+<tr><td><b>MIDI Learn</b></td><td>在 Surge XT 對某個旋鈕按右鍵選 MIDI Learn，再讓 TouchDesigner 送一次 CC，兩者就綁定了。</td></tr>
+<tr><td><b>ASIO／Buffer</b></td><td>ASIO 是 Windows 的低延遲音訊驅動。Buffer 128 是「每 128 個取樣點送一批」，在 48 kHz 下約 2.7 ms。</td></tr>
+</table>
+
+<h2>3　TouchDesigner 裡面：節點網路</h2>
+<p>TouchDesigner 的程式不是一行一行寫，而是把「節點（operator）」用線串起來，資料從左往右流。Musicsword 的網路分成四步：</p>
+<div class="figure"><svg viewBox="0 0 950 370" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="NSerifTC" style="max-height:388px"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker><marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b3261e"/></marker></defs><rect x="20" y="160" width="120" height="44" rx="4" fill="#eef3fa" stroke="#111" stroke-width="1.3"/><text x="80.0" y="177" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">oscin1</text><text x="80.0" y="192" font-size="9.5" text-anchor="middle" font-weight="400" fill="#777">OSC In CHOP</text><path d="M140,182 C165.0,182 165.0,60 190,60" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><rect x="190" y="40" width="110" height="40" rx="4" fill="#fff" stroke="#111" stroke-width="1.3"/><text x="245.0" y="57" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">sel_angle</text><text x="245.0" y="72" font-size="9.5" text-anchor="middle" font-weight="400" fill="#777">Select CHOP</text><path d="M140,182 C165.0,182 165.0,150 190,150" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><rect x="190" y="130" width="110" height="40" rx="4" fill="#fff" stroke="#111" stroke-width="1.3"/><text x="245.0" y="147" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">sel_gyro</text><text x="245.0" y="162" font-size="9.5" text-anchor="middle" font-weight="400" fill="#777">Select CHOP</text><path d="M140,182 C165.0,182 165.0,240 190,240" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><rect x="190" y="220" width="110" height="40" rx="4" fill="#fff" stroke="#111" stroke-width="1.3"/><text x="245.0" y="237" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">sel_acc</text><text x="245.0" y="252" font-size="9.5" text-anchor="middle" font-weight="400" fill="#777">Select CHOP</text><path d="M140,182 C165.0,182 165.0,330 190,330" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><rect x="190" y="310" width="110" height="40" rx="4" fill="#fff" stroke="#111" stroke-width="1.3"/><text x="245.0" y="327" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">sel_btn</text><text x="245.0" y="342" font-size="9.5" text-anchor="middle" font-weight="400" fill="#777">Select CHOP</text><path d="M300,60 C315.0,60 315.0,60 330,60" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><rect x="330" y="40" width="120" height="40" rx="4" fill="#fff" stroke="#111" stroke-width="1.3"/><text x="390.0" y="57" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">pitch_note</text><text x="390.0" y="72" font-size="9.5" text-anchor="middle" font-weight="400" fill="#777">Math → 量化</text><path d="M300,150 C315.0,150 315.0,150 330,150" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><rect x="330" y="130" width="120" height="40" rx="4" fill="#fff" stroke="#111" stroke-width="1.3"/><text x="390.0" y="147" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">swing_speed</text><text x="390.0" y="162" font-size="9.5" text-anchor="middle" font-weight="400" fill="#777">Math（長度）</text><path d="M450,150 C465.0,150 465.0,150 480,150" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><rect x="480" y="130" width="120" height="40" rx="4" fill="#fff" stroke="#111" stroke-width="1.3"/><text x="540.0" y="147" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">swing_smooth</text><text x="540.0" y="162" font-size="9.5" text-anchor="middle" font-weight="400" fill="#777">Lag／Filter</text><path d="M300,240 C315.0,240 315.0,240 330,240" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><rect x="330" y="220" width="120" height="40" rx="4" fill="#fff" stroke="#111" stroke-width="1.3"/><text x="390.0" y="237" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">acc_mag</text><text x="390.0" y="252" font-size="9.5" text-anchor="middle" font-weight="400" fill="#777">Math（長度）</text><path d="M450,240 C465.0,240 465.0,240 480,240" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><rect x="480" y="220" width="120" height="40" rx="4" fill="#fff" stroke="#111" stroke-width="1.3"/><text x="540.0" y="237" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">strike_trig</text><text x="540.0" y="252" font-size="9.5" text-anchor="middle" font-weight="400" fill="#777">Trigger CHOP</text><path d="M450,60 C545.0,60 545.0,175 640,175" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><path d="M600,150 C620.0,150 620.0,180 640,180" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><path d="M600,240 C620.0,240 620.0,185 640,185" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><path d="M300,330 C470.0,330 470.0,190 640,190" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><rect x="640" y="162" width="100" height="44" rx="4" fill="#fff" stroke="#111" stroke-width="1.3"/><text x="690.0" y="179" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">merge1</text><text x="690.0" y="194" font-size="9.5" text-anchor="middle" font-weight="400" fill="#777">Merge CHOP</text><path d="M740,184 C755.0,184 755.0,184 770,184" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><rect x="770" y="150" width="120" height="44" rx="4" fill="#fff6e6" stroke="#111" stroke-width="1.3"/><text x="830.0" y="167" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">motion_logic</text><text x="830.0" y="182" font-size="9.5" text-anchor="middle" font-weight="400" fill="#777">CHOP Execute DAT</text><text x="830" y="210" font-size="10" text-anchor="middle" font-weight="400" fill="#777">Python：決定何時</text><text x="830" y="224" font-size="10" text-anchor="middle" font-weight="400" fill="#777">送 Note／CC</text><line x1="830" y1="234" x2="830" y2="266" stroke="#111" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ar)"/><rect x="770" y="268" width="120" height="44" rx="4" fill="#eef3fa" stroke="#111" stroke-width="1.3"/><text x="830.0" y="285" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">midiout1</text><text x="830.0" y="300" font-size="9.5" text-anchor="middle" font-weight="400" fill="#777">MIDI Out CHOP</text><line x1="890" y1="290" x2="930" y2="290" stroke="#111" stroke-width="2" marker-end="url(#ar)"/><text x="912" y="280" font-size="10" text-anchor="middle" font-weight="700" fill="#111">MIDI</text><text x="80" y="20" font-size="12" text-anchor="middle" font-weight="700" fill="#1f5fa8">① 收</text><text x="245" y="20" font-size="12" text-anchor="middle" font-weight="700" fill="#1f5fa8">② 分</text><text x="465" y="20" font-size="12" text-anchor="middle" font-weight="700" fill="#1f5fa8">③ 整理訊號</text><text x="830" y="20" font-size="12" text-anchor="middle" font-weight="700" fill="#1f5fa8">④ 判斷＋送出</text></svg><div class="cap">圖 2　建議的 TouchDesigner 網路。灰字是節點種類（在 TouchDesigner 按 Tab 搜尋這個名字就能新增）。</div></div>
+<table>
+<thead><tr><th style="width:18%">步驟</th><th style="width:26%">用到的節點</th><th>做什麼</th></tr></thead>
+<tr><td><b>① 收</b></td><td>OSC In CHOP</td><td>Network Port 設 <b>9000</b>。劍柄送來的每個 OSC 地址會變成一個或多個 channel，名稱依照地址產生（例如 <code>sword/gyro</code> 系列）。</td></tr>
+<tr><td><b>② 分</b></td><td>Select CHOP × 4</td><td>按名稱把角度、角速度、加速度、按鈕分開，讓每條處理線只看自己需要的數字。</td></tr>
+<tr><td><b>③ 整理訊號</b></td><td>Math、Lag／Filter、Trigger CHOP</td><td><b>角度 → 音符</b>：Math 把 −60°～+60° 對應到 0～10 的音階序號，再量化到五聲音階。<b>角速度 → 揮速</b>：取三軸長度 √(x²+y²+z²)，用 Lag／Filter 抹平抖動。<b>加速度 → 劈</b>：取長度後交給 Trigger CHOP，超過門檻時輸出一個脈衝。</td></tr>
+<tr><td><b>④ 判斷＋送出</b></td><td>Merge CHOP、CHOP Execute DAT、MIDI Out CHOP</td><td>Merge 把整理好的數字合在一起。CHOP Execute DAT 在數值變化時執行 Python，決定這一刻要送 Note 還是 CC，再交給 MIDI Out CHOP 送進 loopMIDI。</td></tr>
+</table>
+
+<h3>為什麼「判斷」用 Python，而不是全部用節點？</h3>
+<p>「劈下去」是一個<b>事件</b>：它在某一刻發生一次，要送一次 Note On，過一下再送 Note Off。CHOP 擅長處理連續的數值（像揮速 → CC11），但事件邏輯（狀態、計時、只觸發一次）用幾行 Python 會清楚很多。所以分工是：<b>連續的用節點，事件的用 Python</b>。</p>
+<pre># CHOP Execute DAT（監看 merge1）——示意，方法名稱以官方 midioutCHOP 文件為準
+midi = op('midiout1')
+PENTA = [0, 2, 4, 7, 9]                          # 五聲音階（大調）
+
+def angle_to_note(idx, root=60):                 # idx：0、1、2…
+    return root + 12 * (idx // 5) + PENTA[idx % 5]
+
+def onOffToOn(channel, sampleIndex, val, prev):  # 數值由 0 變成非 0 時觸發
+    if channel.name == 'strike':                 # 劈：Trigger CHOP 的脈衝
+        note = angle_to_note(int(op('pitch_note')[0].eval()))
+        vel  = int(min(127, op('acc_mag')[0].eval() * 8))   # 越用力越大聲（係數需實測）
+        midi.sendNoteOn(1, note, vel)
+        run(f"op('midiout1').sendNoteOff(1, {note})", delayFrames=6)
+
+def onValueChange(channel, sampleIndex, val, prev):
+    if channel.name == 'swing':                  # 揮速 → CC11（ch2）
+        midi.sendControl(2, 11, min(127, int(val * 20)))</pre>
+<p class="small">註：以上是「架構示意」，用來說明誰負責什麼。實際的門檻、係數、數值範圍（0–1 或 0–127，看 MIDI Out CHOP 的設定）要等感測器接上後實測調整。</p>
+
+<h2>4　MIDI 進到 Surge XT 之後</h2>
+<div class="figure"><svg viewBox="0 0 890 320" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="NSerifTC" style="max-height:336px"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker><marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b3261e"/></marker></defs><text x="70" y="22" font-size="11.5" text-anchor="middle" font-weight="700" fill="#111">動作</text><text x="250" y="22" font-size="11.5" text-anchor="middle" font-weight="700" fill="#111">MIDI 訊息</text><text x="730" y="22" font-size="11.5" text-anchor="middle" font-weight="700" fill="#111">Surge XT 裡接到哪</text><rect x="20" y="40" width="100" height="32" rx="4" fill="#fff" stroke="#111" stroke-width="1.2"/><text x="70" y="61" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">劈下去</text><line x1="120" y1="56" x2="148" y2="56" stroke="#111" stroke-width="1.6" marker-end="url(#ar)"/><rect x="150" y="40" width="200" height="32" rx="4" fill="#eef3fa" stroke="#111" stroke-width="1.2"/><text x="250" y="55" font-size="11" text-anchor="middle" font-weight="600" fill="#111">Note On／Off  ch1</text><text x="250" y="68" font-size="9" text-anchor="middle" font-weight="400" fill="#777">音高＝角度，力道＝加速度峰值</text><rect x="20" y="86" width="100" height="32" rx="4" fill="#fff" stroke="#111" stroke-width="1.2"/><text x="70" y="107" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">開始揮</text><line x1="120" y1="102" x2="148" y2="102" stroke="#111" stroke-width="1.6" marker-end="url(#ar)"/><rect x="150" y="86" width="200" height="32" rx="4" fill="#eef3fa" stroke="#111" stroke-width="1.2"/><text x="250" y="101" font-size="11" text-anchor="middle" font-weight="600" fill="#111">Note On  ch2</text><text x="250" y="114" font-size="9" text-anchor="middle" font-weight="400" fill="#777">揮速超過門檻時送出</text><rect x="20" y="132" width="100" height="32" rx="4" fill="#fff" stroke="#111" stroke-width="1.2"/><text x="70" y="153" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">揮的快慢</text><line x1="120" y1="148" x2="148" y2="148" stroke="#111" stroke-width="1.6" marker-end="url(#ar)"/><rect x="150" y="132" width="200" height="32" rx="4" fill="#eef3fa" stroke="#111" stroke-width="1.2"/><text x="250" y="147" font-size="11" text-anchor="middle" font-weight="600" fill="#111">CC11  ch2（0–127）</text><text x="250" y="160" font-size="9" text-anchor="middle" font-weight="400" fill="#777">持續送，約每秒 100 次</text><rect x="20" y="178" width="100" height="32" rx="4" fill="#fff" stroke="#111" stroke-width="1.2"/><text x="70" y="199" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">揮的快慢</text><line x1="120" y1="194" x2="148" y2="194" stroke="#111" stroke-width="1.6" marker-end="url(#ar)"/><rect x="150" y="178" width="200" height="32" rx="4" fill="#eef3fa" stroke="#111" stroke-width="1.2"/><text x="250" y="193" font-size="11" text-anchor="middle" font-weight="600" fill="#111">CC1  ch2（0–127）</text><text x="250" y="206" font-size="9" text-anchor="middle" font-weight="400" fill="#777">同上，控制亮度</text><rect x="20" y="224" width="100" height="32" rx="4" fill="#fff" stroke="#111" stroke-width="1.2"/><text x="70" y="245" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">往前刺</text><line x1="120" y1="240" x2="148" y2="240" stroke="#111" stroke-width="1.6" marker-end="url(#ar)"/><rect x="150" y="224" width="200" height="32" rx="4" fill="#eef3fa" stroke="#111" stroke-width="1.2"/><text x="250" y="239" font-size="11" text-anchor="middle" font-weight="600" fill="#111">Pitch Bend  ch1／ch2</text><text x="250" y="252" font-size="9" text-anchor="middle" font-weight="400" fill="#777">音往上滑</text><rect x="20" y="270" width="100" height="32" rx="4" fill="#fff" stroke="#111" stroke-width="1.2"/><text x="70" y="291" font-size="11.5" text-anchor="middle" font-weight="600" fill="#111">停住不動</text><line x1="120" y1="286" x2="148" y2="286" stroke="#111" stroke-width="1.6" marker-end="url(#ar)"/><rect x="150" y="270" width="200" height="32" rx="4" fill="#eef3fa" stroke="#111" stroke-width="1.2"/><text x="250" y="285" font-size="11" text-anchor="middle" font-weight="600" fill="#111">CC11 → 0，再 Note Off ch2</text><text x="250" y="298" font-size="9" text-anchor="middle" font-weight="400" fill="#777">聲音淡出後收尾</text><rect x="600" y="35" width="270" height="272" rx="8" fill="#f6f6f6" stroke="#111" stroke-width="1.4"/><text x="735" y="54" font-size="10.5" text-anchor="middle" font-weight="600" fill="#111">Surge XT（Scene Mode：Channel Split）</text><rect x="615" y="65" width="240" height="62" rx="4" fill="#fff" stroke="#111" stroke-width="1.2"/><text x="735" y="88" font-size="12" text-anchor="middle" font-weight="700" fill="#111">Scene A「敲擊」</text><text x="735" y="106" font-size="10" text-anchor="middle" font-weight="400" fill="#777">短音、金屬感，收 ch1</text><rect x="615" y="137" width="240" height="62" rx="4" fill="#fff" stroke="#111" stroke-width="1.2"/><text x="735" y="160" font-size="12" text-anchor="middle" font-weight="700" fill="#111">Scene B「拉弦」</text><text x="735" y="178" font-size="10" text-anchor="middle" font-weight="400" fill="#777">長音、會持續，收 ch2</text><rect x="615" y="209" width="115" height="50" rx="4" fill="#fff6e6" stroke="#111" stroke-width="1.2"/><text x="672" y="230" font-size="11.5" text-anchor="middle" font-weight="700" fill="#111">Macro 1</text><text x="672" y="246" font-size="10" text-anchor="middle" font-weight="400" fill="#777">音量（B）</text><rect x="740" y="209" width="115" height="50" rx="4" fill="#fff6e6" stroke="#111" stroke-width="1.2"/><text x="797" y="230" font-size="11.5" text-anchor="middle" font-weight="700" fill="#111">Macro 2</text><text x="797" y="246" font-size="10" text-anchor="middle" font-weight="400" fill="#777">濾波器亮度</text><rect x="615" y="267" width="240" height="30" rx="4" fill="#fff" stroke="#111" stroke-width="1.2"/><text x="735" y="287" font-size="10.5" text-anchor="middle" font-weight="400" fill="#111">Pitch Bend 範圍：例如 ±12 半音</text><path d="M350,56 C481.5,56 481.5,96 613,96" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><path d="M350,102 C481.5,102 481.5,168 613,168" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><path d="M350,148 C481.5,148 481.5,234 613,234" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><path d="M350,194 C544.0,194 544.0,240 738,240" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><path d="M350,240 C481.5,240 481.5,282 613,282" fill="none" stroke="#111" stroke-width="1.3" marker-end="url(#ar)"/><path d="M350,286 C480,286 480,175 613,175" fill="none" stroke="#777" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#ar)"/></svg><div class="cap">圖 3　每個動作對應的 MIDI 訊息，以及它們在 Surge XT 裡接到的地方。</div></div>
+<p>Surge XT 是一個免費、開源的合成器。它可以獨立執行（standalone 版，不需要 DAW 編曲軟體），對它來說，TouchDesigner 送來的 MIDI 就跟有人在彈鍵盤一樣。重點設定有三個：</p>
+<ol>
+<li><b>兩個 Scene 做兩種聲音</b>：Surge XT 內建 Scene A、Scene B 兩套獨立音色。把 Scene Mode 設成 <b>Channel Split</b>，就能讓 ch1（敲擊）只彈 Scene A、ch2（拉弦）只彈 Scene B。剛開始不熟的話，第一版先只用 Scene A 一種聲音也可以。</li>
+<li><b>Macro 當成中間人</b>：不要把 CC 直接 Learn 到某個濾波器旋鈕，而是 Learn 到 <b>Macro 1／Macro 2</b>，再讓 Macro 去控制音量、濾波器等參數。之後換音色時，只要重設 Macro 的對應，TouchDesigner 那邊完全不用改。</li>
+<li><b>Pitch Bend 範圍</b>：在 Scene 的設定裡把 Bend 範圍設大一點（例如 ±12 半音），「刺」的滑音效果才明顯。</li>
+</ol>
+<div class="box gray keep">
+<div class="t">「拉弦」為什麼要 Note On ＋ CC11 搭配？</div>
+拉弦音是持續的：<b>開始揮時送一次 Note On（ch2）</b>，聲音開始；<b>揮的過程中一直送 CC11</b>，揮得快 CC11 大、聲音大，揮得慢就變小；<b>停住不動時 CC11 降到 0，最後送 Note Off</b>，聲音收掉。這就像拉提琴：Note On 是弓碰到弦，CC11 是運弓的力道。
+</div>
+
+<h2>5　燈光回饋：讓 LED 跟著聲音走</h2>
+<p>護手的 LED 要和「聽到的聲音」有關聯，所以亮度和顏色不能由 ESP32 自己看感測器決定，因為只有 TouchDesigner 知道這一刻<b>彈了哪個音、多大力</b>。做法是：TouchDesigner 送 MIDI 給 Surge XT 的<b>同一個時間點</b>，把同一組數值用 OSC 傳回劍柄。聲音和燈光吃的是同一個來源，自然同步。</p>
+<div class="figure"><svg viewBox="0 0 900 300" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="NSerifTC" style="max-height:315px"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker><marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fa8"/></marker><marker id="arG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c77700"/></marker></defs><rect x="20" y="50" width="160" height="110" rx="6" fill="#fff" stroke="#111" stroke-width="1.5"/><text x="100" y="92" font-size="12.5" text-anchor="middle" font-weight="700" fill="#111">劍柄 ESP32-S3</text><text x="100" y="112" font-size="10.5" text-anchor="middle" fill="#777">BMI270 → 送出</text><text x="100" y="130" font-size="10.5" text-anchor="middle" fill="#c77700">收燈光 → WS2812</text><rect x="340" y="40" width="200" height="130" rx="6" fill="#fff6e6" stroke="#111" stroke-width="1.5"/><text x="440" y="70" font-size="12.5" text-anchor="middle" font-weight="700" fill="#111">TouchDesigner</text><text x="440" y="92" font-size="10.5" text-anchor="middle" fill="#111">motion_logic（同一個判斷）</text><text x="440" y="118" font-size="10.5" text-anchor="middle" fill="#111">→ midiout1　送 MIDI</text><text x="440" y="138" font-size="10.5" text-anchor="middle" fill="#c77700">→ oscout_led　送燈光</text><rect x="700" y="60" width="180" height="90" rx="6" fill="#fff" stroke="#111" stroke-width="1.5"/><text x="790" y="100" font-size="12.5" text-anchor="middle" font-weight="700" fill="#111">Surge XT → 喇叭</text><text x="790" y="120" font-size="10.5" text-anchor="middle" fill="#777">（流程不變）</text><line x1="180" y1="80" x2="338" y2="80" stroke="#1f5fa8" stroke-width="2" marker-end="url(#arB)"/><text x="259" y="70" font-size="11" text-anchor="middle" font-weight="700" fill="#1f5fa8">OSC → :9000</text><text x="259" y="98" font-size="9.5" text-anchor="middle" fill="#777">感測器數值</text><line x1="338" y1="138" x2="182" y2="138" stroke="#c77700" stroke-width="2" marker-end="url(#arG)"/><text x="259" y="128" font-size="11" text-anchor="middle" font-weight="700" fill="#c77700">OSC → :9001</text><text x="259" y="156" font-size="9.5" text-anchor="middle" fill="#777">燈光指令</text><line x1="540" y1="105" x2="698" y2="105" stroke="#111" stroke-width="2" marker-end="url(#ar)"/><text x="619" y="95" font-size="11" text-anchor="middle" font-weight="700" fill="#111">MIDI</text><text x="20" y="208" font-size="11" font-weight="600" fill="#111">回傳的訊息長怎樣：</text><rect x="20" y="220" width="860" height="62" rx="4" fill="#fff" stroke="#777" stroke-width="1"/><text x="34" y="242" font-size="11" fill="#c77700">/led/flash  0.79</text><text x="180" y="242" font-size="10" fill="#777">劈：力道（＝Note 的 velocity ÷ 127）</text><text x="470" y="242" font-size="11" fill="#c77700">/led/hue  0.42</text><text x="600" y="242" font-size="10" fill="#777">音高 → 顏色（0＝紅，1＝藍紫）</text><text x="34" y="268" font-size="11" fill="#c77700">/led/level  0.35</text><text x="180" y="268" font-size="10" fill="#777">揮速（＝CC11 ÷ 127）→ 持續亮度</text><text x="470" y="268" font-size="11" fill="#c77700">/led/thrust  1</text><text x="600" y="268" font-size="10" fill="#777">刺：從護手往外跑一圈流光</text></svg><div class="cap">圖 4　雙向訊號鏈。藍＝劍柄送上來的感測器資料，橘＝TouchDesigner 回傳的燈光指令。聲音那條路完全不變。</div></div>
+<h3>聲音參數 → 燈光</h3>
+<table>
+<thead><tr><th style="width:26%">聲音（送給 Surge 的）</th><th style="width:24%">燈光表現</th><th>觀眾感受到的</th></tr></thead>
+<tr><td><b>音高</b>（仰角選的五聲音階音）</td><td><b>顏色</b></td><td>劍尖抬高、音變高，光從暖色變冷色</td></tr>
+<tr><td><b>力道</b>（劈的 Note velocity）</td><td><b>閃光</b>，再慢慢暗下</td><td>劈得越重，聲音越大、閃得越亮</td></tr>
+<tr><td><b>揮動能量</b>（CC11）</td><td><b>持續亮度</b></td><td>拉弦音越大聲，光越亮；停下來，聲音和光一起淡出</td></tr>
+<tr><td><b>刺</b>（Pitch Bend 滑音）</td><td><b>流光</b>往劍尖方向跑</td><td>音往上滑，光也往「看不見的劍身」延伸</td></tr>
+</table>
+
+<h3>TouchDesigner 端：多一個 OSC Out DAT</h3>
+<p>新增一個 <b>OSC Out DAT</b>，命名 <code>oscout_led</code>，Network Address 填<b>劍柄的 IP</b>，Port 填 <b>9001</b>。接著在第 3 節的 <code>motion_logic</code> 裡，每次送 MIDI 的那一行旁邊補一行送 OSC：</p>
+<pre># 接在第 3 節 motion_logic 裡——示意，方法名稱以官方 oscoutDAT 文件為準
+led = op('oscout_led')
+
+def onOffToOn(channel, sampleIndex, val, prev):
+    if channel.name == 'strike':
+        note = angle_to_note(int(op('pitch_note')[0].eval()))
+        vel  = int(min(127, op('acc_mag')[0].eval() * 8))
+        midi.sendNoteOn(1, note, vel)
+        led.sendOSC('/led/hue',   [(note - 60) / 24])     # 兩個八度對應 0–1
+        led.sendOSC('/led/flash', [vel / 127])
+        run(f"op('midiout1').sendNoteOff(1, {note})", delayFrames=6)
+
+last_level = 0
+def onValueChange(channel, sampleIndex, val, prev):
+    global last_level
+    if channel.name == 'swing':
+        cc = min(127, int(val * 20))
+        midi.sendControl(2, 11, cc)
+        if abs(cc - last_level) >= 3:                     # 變化夠大才送，省網路
+            led.sendOSC('/led/level', [cc / 127])
+            last_level = cc</pre>
+
+<h3>劍柄端：ESP32 要做的事</h3>
+<ul>
+<li><b>開一個 UDP Port 9001 收訊息</b>：用 OSC 函式庫（例如 CNMAT 的 OSC for Arduino）解析 <code>/led/*</code>，再交給 FastLED 更新燈條。</li>
+<li><b>「漸暗」在 ESP32 上算</b>：TouchDesigner 只送一次 <code>/led/flash</code>，ESP32 自己讓亮度在 200–400 ms 內衰減。這樣不必每格傳一次亮度，網路負擔小、動畫也比較順。</li>
+<li><b>設固定 IP</b>：筆電熱點每次分給 ESP32 的 IP 可能不同。在 ESP32 程式裡指定固定 IP（例如 <code>192.168.137.50</code>），TouchDesigner 的 Network Address 就不用每次改。</li>
+<li><b>保底模式</b>：超過 0.5 秒沒收到任何 <code>/led/*</code>，就改成 ESP32 自己依揮動速度發光。展示中網路斷了，劍也不會全暗。</li>
+<li><b>不要讓燈光卡住感測器</b>：收 UDP、更新 LED 都不能等待（不用 <code>delay()</code>）。8 顆 WS2812 用 RMT 更新一次約 0.3 ms，不會影響 IMU 的讀取週期。</li>
+</ul>
+
+<h2>6　延遲：每一段花多少時間</h2>
+<div class="figure"><svg viewBox="0 8 800 222" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="NSerifTC" style="max-height:242px"><text x="20" y="48" font-size="11" font-weight="600" fill="#b3261e">聽到聲音</text><rect x="160" y="30" width="180" height="28" fill="#fff" stroke="#1f5fa8" stroke-width="1.4"/><text x="250.0" y="48" font-size="10.5" text-anchor="middle" font-weight="600" fill="#1f5fa8">10</text><text x="250.0" y="76" font-size="9.5" text-anchor="middle" fill="#777">Wi-Fi 上傳</text><rect x="340" y="30" width="72" height="28" fill="#fff" stroke="#111" stroke-width="1.4"/><text x="376.0" y="48" font-size="10.5" text-anchor="middle" font-weight="600" fill="#111">4</text><text x="376.0" y="76" font-size="9.5" text-anchor="middle" fill="#777">TD 等下一格</text><rect x="412" y="30" width="9.0" height="28" fill="#fff" stroke="#111" stroke-width="1.4"/><text x="416.5" y="24" font-size="9.5" text-anchor="middle" fill="#777">loopMIDI</text><rect x="421.0" y="30" width="54" height="28" fill="#fff" stroke="#b3261e" stroke-width="1.4"/><text x="448.0" y="48" font-size="10.5" text-anchor="middle" font-weight="600" fill="#b3261e">3</text><text x="448.0" y="76" font-size="9.5" text-anchor="middle" fill="#777">Surge 緩衝</text><rect x="475.0" y="30" width="72" height="28" fill="#fff" stroke="#b3261e" stroke-width="1.4"/><text x="511.0" y="48" font-size="10.5" text-anchor="middle" font-weight="600" fill="#b3261e">4</text><text x="511.0" y="76" font-size="9.5" text-anchor="middle" fill="#777">音效卡輸出</text><text x="557.0" y="49" font-size="12" font-weight="700" fill="#111">≈ 21.5 ms</text><text x="20" y="128" font-size="11" font-weight="600" fill="#c77700">看到燈光</text><rect x="160" y="110" width="180" height="28" fill="#fff" stroke="#1f5fa8" stroke-width="1.4"/><text x="250.0" y="128" font-size="10.5" text-anchor="middle" font-weight="600" fill="#1f5fa8">10</text><text x="250.0" y="156" font-size="9.5" text-anchor="middle" fill="#777">Wi-Fi 上傳</text><rect x="340" y="110" width="72" height="28" fill="#fff" stroke="#111" stroke-width="1.4"/><text x="376.0" y="128" font-size="10.5" text-anchor="middle" font-weight="600" fill="#111">4</text><text x="376.0" y="156" font-size="9.5" text-anchor="middle" fill="#777">TD 等下一格</text><rect x="412" y="110" width="108" height="28" fill="#fff" stroke="#c77700" stroke-width="1.4"/><text x="466.0" y="128" font-size="10.5" text-anchor="middle" font-weight="600" fill="#c77700">5–10</text><text x="466.0" y="156" font-size="9.5" text-anchor="middle" fill="#777">Wi-Fi 回傳</text><rect x="520" y="110" width="9.0" height="28" fill="#fff" stroke="#c77700" stroke-width="1.4"/><text x="524.5" y="104" font-size="9.5" text-anchor="middle" fill="#777">LED 更新</text><text x="539.0" y="129" font-size="12" font-weight="700" fill="#111">≈ 20 ms</text><line x1="160" y1="200" x2="700" y2="200" stroke="#777" stroke-width="1"/><line x1="160" y1="196" x2="160" y2="204" stroke="#777" stroke-width="1"/><text x="160" y="218" font-size="9.5" text-anchor="middle" fill="#777">0</text><line x1="250" y1="196" x2="250" y2="204" stroke="#777" stroke-width="1"/><text x="250" y="218" font-size="9.5" text-anchor="middle" fill="#777">5</text><line x1="340" y1="196" x2="340" y2="204" stroke="#777" stroke-width="1"/><text x="340" y="218" font-size="9.5" text-anchor="middle" fill="#777">10</text><line x1="430" y1="196" x2="430" y2="204" stroke="#777" stroke-width="1"/><text x="430" y="218" font-size="9.5" text-anchor="middle" fill="#777">15</text><line x1="520" y1="196" x2="520" y2="204" stroke="#777" stroke-width="1"/><text x="520" y="218" font-size="9.5" text-anchor="middle" fill="#777">20</text><line x1="610" y1="196" x2="610" y2="204" stroke="#777" stroke-width="1"/><text x="610" y="218" font-size="9.5" text-anchor="middle" fill="#777">25</text><line x1="700" y1="196" x2="700" y2="204" stroke="#777" stroke-width="1"/><text x="700" y="218" font-size="9.5" text-anchor="middle" fill="#777">30</text><text x="708" y="204" font-size="10" fill="#777">ms</text><rect x="520" y="190" width="180" height="20" fill="#b3261e" opacity="0.08"/><text x="610" y="186" font-size="9.5" text-anchor="middle" fill="#b3261e">超過約 20–30 ms 會開始覺得「慢半拍」</text></svg><div class="cap">圖 5　從揮下去到聽到聲音、看到燈光的延遲預算（典型值）。兩條路共用前兩段，所以燈光和聲音幾乎同時出現。</div></div>
+<ul>
+<li><b>Wi-Fi 是最大也最不穩定的一段</b>：要關閉 ESP32 的 Wi-Fi 省電模式，並使用筆電自己開的熱點，避開展場擁擠的公共 Wi-Fi。</li>
+<li><b>TouchDesigner 的畫格率會影響延遲</b>：TouchDesigner 每一格才處理一次資料。60 fps 時每格 16.7 ms，最壞要等一整格；把專案 FPS 提高到 <b>120</b>，最壞只要等 8.3 ms。</li>
+<li><b>Surge XT 的 Buffer</b>：設 128。聲音出現破音、劈啪聲時改成 256（延遲多約 2.7 ms）。</li>
+</ul>
+<div class="box gray keep">
+<div class="t">加了燈光回傳，聲音會變慢嗎？</div>
+<b>不會。</b>燈光是從 TouchDesigner <b>另外分出去</b>的一條路，聲音那條路一段都沒有多。TouchDesigner 多送一個 OSC 封包，花的時間在 0.1 ms 以下。燈光自己的延遲約 20 ms，和聲音的 21.5 ms 差不多，眼睛和耳朵會覺得是同時發生。<br>
+<b>唯一要注意的是 Wi-Fi 變擠</b>：劍柄每秒送上 100–200 包，若燈光也每格回傳一包，空中的封包量會變多，在擁擠的展場可能讓上傳也跟著變慢。所以前面的程式只在數值變化夠大時才送 <code>/led/level</code>，閃光的漸暗也交給 ESP32 自己算。這樣回傳量通常每秒只有幾十包，影響可以忽略。
+</div>
+
+<h2>7　第一次安裝與設定（照順序做）</h2>
+<table>
+<thead><tr><th style="width:6%">#</th><th style="width:30%">做什麼</th><th>細節</th></tr></thead>
+<tr><td>1</td><td>安裝三個軟體</td><td><b>TouchDesigner</b>（Derivative 官網，免費的 Non-Commercial 授權即可）、<b>Surge XT</b>（surge-synthesizer.github.io，免費）、<b>loopMIDI</b>（Tobias Erichsen，免費）。</td></tr>
+<tr><td>2</td><td>loopMIDI 建立一條線</td><td>打開 loopMIDI，在名稱欄輸入 <code>Sword</code>，按「+」新增。<b>loopMIDI 要一直開著</b>，這條線才存在。</td></tr>
+<tr><td>3</td><td>Surge XT 收 MIDI、設音效卡</td><td>開 Surge XT standalone → Options → Audio/MIDI Settings：MIDI 輸入勾選 <b>Sword</b>；音訊裝置類型選 ASIO（沒有的話選 Windows Audio），Buffer 設 128。</td></tr>
+<tr><td>4</td><td>先不用劍，測 Surge XT</td><td>用 Surge XT 畫面下方的螢幕鍵盤按幾個音，確認喇叭有聲音。</td></tr>
+<tr><td>5</td><td>TouchDesigner 送 MIDI</td><td>新增 MIDI Out CHOP，在 MIDI 裝置設定（MIDI Device Mapper）把輸出指到 <b>Sword</b>。用一個 LFO CHOP 或按鈕先送測試音，Surge XT 有聲音就代表後半段通了。</td></tr>
+<tr><td>6</td><td>TouchDesigner 收 OSC</td><td>新增 OSC In CHOP，Port 設 9000。沒有劍的話，可以用手機的 OSC 測試 App 送數字進來，確認 channel 會跳動。</td></tr>
+<tr><td>7</td><td>接上劍柄</td><td>筆電開熱點，ESP32 連上後，把資料送到<b>筆電在熱點裡的 IP</b>＋9000。ESP32 本身建議設固定 IP（例如 192.168.137.50），燈光回傳時要用到。第一次執行時，Windows 防火牆若詢問是否允許 TouchDesigner 存取網路，要選「允許」。</td></tr>
+<tr><td>8</td><td>MIDI Learn</td><td>在 Surge XT 對 Macro 1 按右鍵 → MIDI Learn，讓 TouchDesigner 送一次 CC11，綁定完成。Macro 2 與 CC1 同樣做法。</td></tr>
+<tr><td>9</td><td>TouchDesigner 送燈光</td><td>新增 OSC Out DAT（<code>oscout_led</code>），Network Address 填劍柄的固定 IP，Port 9001。先在 Textport 手動執行 <code>op('oscout_led').sendOSC('/led/flash', [1])</code>，護手閃一下就代表回傳這條路通了。</td></tr>
+</table>
+<div class="box gray keep">
+<div class="t">建議的開發順序（對應 12/2 里程碑）</div>
+<b>先接後半段，再接前半段。</b>步驟 1–5 不需要劍柄，現在就能做：先確認「TouchDesigner 按個按鈕 → Surge XT 出聲」這條路是通的。劍柄做好後只要接上 OSC，就能直接聽到結果。出問題時，也能馬上分辨是硬體端還是軟體端。
+</div>
+
+<h2>8　常見問題對照</h2>
+<table>
+<thead><tr><th style="width:30%">症狀</th><th style="width:33%">可能原因</th><th>處理方式</th></tr></thead>
+<tr><td>OSC In CHOP 完全沒數值</td><td>IP／Port 不對、防火牆擋住、不在同一個網路</td><td>確認 ESP32 送的 IP 是筆電「熱點介面」的 IP；用手機 OSC App 先測；檢查防火牆</td></tr>
+<tr><td>Surge XT 選單裡沒有 Sword</td><td>loopMIDI 沒開，或 Surge XT 比 loopMIDI 先開</td><td>先開 loopMIDI，再開 Surge XT 和 TouchDesigner</td></tr>
+<tr><td>Surge XT 有收到 MIDI 但沒聲音</td><td>音訊裝置沒選對、Scene B 沒有音色、音量 Macro 為 0</td><td>先用螢幕鍵盤測；檢查 CC11 有沒有一直是 0</td></tr>
+<tr><td>聲音延遲很明顯</td><td>Wi-Fi 省電模式、TouchDesigner 60 fps、Buffer 太大</td><td>依第 6 節逐項調整</td></tr>
+<tr><td>聲音劈啪、斷斷續續</td><td>Buffer 太小，電腦來不及算</td><td>Buffer 改成 256；關掉其他程式</td></tr>
+<tr><td>聲音一直響不停</td><td>Note Off 沒送到（例如程式中途出錯）</td><td>Surge XT 選單有「All Notes Off」可以救急；程式裡長按按鈕時送 All Notes Off</td></tr>
+<tr><td>有聲音，但 LED 一直是保底模式</td><td>OSC Out DAT 的 IP 不是劍柄現在的 IP、Port 不是 9001</td><td>確認 ESP32 的固定 IP 設定成功（序列埠印出來看）；兩邊 Port 對齊</td></tr>
+<tr><td>加了燈光後，聲音偶爾卡一下</td><td>回傳太頻繁，Wi-Fi 變擠</td><td>只在數值變化時送；不要每格送 <code>/led/level</code></td></tr>
+</table>
+
+<p class="small" style="margin-top:1.5em">補充：Surge XT 較新的版本也支援直接接收 OSC。但為了讓 TouchDesigner 負責所有動作判斷，也方便未來換成其他合成器，本專案仍建議走 MIDI。</p>
+
+</body>
+</html>
