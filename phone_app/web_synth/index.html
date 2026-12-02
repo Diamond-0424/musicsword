@@ -61,6 +61,7 @@
   <button id="tStrike">試劈</button>
   <button id="tThrust">試刺</button>
   <button id="tBow">按住試揮</button>
+  <button id="tSpin">按住試轉</button>
   <button id="panic">全部停止</button>
   <span class="sep">旋律</span>
   <button id="bendToggle" title="關掉時不理 Pitch Bend（刺的滑音、前後晃的顫音），音色的自動顫音也一起關掉">滑音／顫音：開</button>
@@ -72,9 +73,12 @@
       <div><small>目前和弦</small><b id="chNow">—</b><span class="roman" id="chRoman"></span></div>
       <div class="next" id="chNextBox"><small>下一個（短按換）</small><b id="chNext">—</b></div>
       <div><small>調</small><b id="chKey" style="font-size:28px">—</b></div>
-      <div><small>旋律（揮）</small><b id="chMel" style="font-size:28px">—</b></div>
+      <div><small>旋律</small><b id="chMel" style="font-size:28px">—</b></div>
     </div>
     <div class="row chk"><label>模式</label><span><button id="mPublic">路人模式</button> <button id="mPerform">表演模式</button> <span id="tdLink" class="hint"></span></span></div>
+    <div class="row chk"><label>旋律風格</label><span><button id="sGlide">連續</button> <button id="sBow">揮一下一音</button> <button id="sHold">按住一音</button></span></div>
+    <p class="hint" id="styleHint"></p>
+    <div class="row chk"><label>調</label><span><button id="k0">C 大調</button> <button id="k1">A 小調</button> <button id="k2">D 大調</button> <button id="resetAll">全部重來</button></span></div>
     <div id="progBox" class="row chk"><label>路人模式的和弦進行</label><span id="progSel"></span></div>
     <div id="progChips" class="chips"></div>
     <div id="slotBox"><span class="hint">表演模式：手腕由左轉到右</span><div id="slotChips" class="chips"></div></div>
@@ -89,6 +93,11 @@
     <p class="hint">聲音一直跟著手走：CC11、CC1 依揮速與前後移動調整音量和亮度。橫揮比較圓，直揮會依「直揮變尖」「直揮偏向波形 2」變尖（CC71）。換格時用滑音，揮越快滑越快（CC5）。「氣聲」是一層跟著音高走的噪音，調高會像風聲。</p>
     <div class="params"></div>
   </div>
+  <div class="panel" id="p-hum">
+    <h2>嗡嗡聲＝劍身（聲道 4）</h2>
+    <p class="hint">拿在手上就一直小聲響，音高是目前和弦的根音，換和弦時滑過去；放下約 5 秒後淡出。音色跟著「揮」的波形走，所以劈、揮、嗡嗡聲聽起來是同一把劍。揮的時候會被甩大、變亮；劈的時候會閃一下再收回。轉圈時（TD 送 CC20 深度、CC21 轉速）每轉一圈「嗡～嗡～」起伏一次，旋律鎖在同一個音。「音量」設 0 就沒有嗡嗡聲（舊預設都是 0）。</p>
+    <div class="params"></div>
+  </div>
   <div class="panel" id="p-master">
     <h2>總輸出</h2>
     <p class="hint">前後移動會送 Pitch Bend：往前推往上滑，往後拉往下滑；揮的時候小幅前後晃就是顫音。兩個方向的範圍分開設定。</p>
@@ -99,6 +108,7 @@
     <div class="kv">
       <span>MIDI 則/秒</span><span id="rate">0</span>
       <span>揮的音</span><span id="bowNote">—</span>
+      <span>嗡嗡聲</span><span id="humInfo">—</span>
       <span>劈還在響的音</span><span id="strikeCount">0</span>
     </div>
     <div>CC11（揮速→音量）</div><div class="meter"><div id="m11"></div></div>
@@ -111,7 +121,7 @@
 // ------------------------------------------------------------ 參數定義
 const SCHEMA = {
   strike: {
-    model:     { t:'sel', l:'發聲方式（FM＝合成；其餘照真樂器的泛音排列，不用 FM 參數）', o:['FM','弦','木琴','顫音琴','鐘','卡林巴'], d:'FM' },
+    model:     { t:'sel', l:'發聲方式（FM＝合成；核心＝用「揮」的波形，劈和揮同一個聲音；其餘照真樂器的泛音排列）', o:['FM','核心','弦','木琴','顫音琴','鐘','卡林巴'], d:'FM' },
     damp:      { l:'高泛音衰減（越大越悶、越像木頭）', min:0, max:5, step:0.05, d:0.5 },
     pluckPos:  { l:'撥弦位置（越靠近 0 越亮、越細）', min:0.03, max:0.5, step:0.01, d:0.15 },
     wave:      { t:'sel', l:'波形', o:['sine','triangle','sawtooth','square'], d:'sine' },
@@ -159,7 +169,25 @@ const SCHEMA = {
     glide:     { l:'換格滑音（秒，揮越快越短）', min:0, max:0.6, step:0.005, d:0.06 },
     vibRate:   { l:'顫音速度（Hz）', min:0.1, max:12, step:0.1, d:5.5 },
     vibDepth:  { l:'自動顫音深度（音分，spec 定為用手做，預設 0）', min:0, max:60, step:0.5, d:0 },
+    whoosh:    { l:'咻聲（揮越快越大、越亮，音高跟著旋律）', min:0, max:1.5, step:0.01, d:0 },
+    whooshQ:   { l:'咻聲的音準（越大越像吹口哨，越小越像風）', min:1, max:40, step:0.5, d:12 },
+    kick:      { l:'揮的時候劈下去，旋律跟著被打亮', min:0, max:1, step:0.01, d:0 },
+    carry:     { l:'劈完接著揮，旋律從和弦尾音長出來', min:0, max:1, step:0.01, d:0 },
     gain:      { l:'音量', min:0, max:1.5, step:0.01, d:0.6 },
+  },
+  hum: {
+    level:     { l:'音量（0＝沒有嗡嗡聲）', min:0, max:0.6, step:0.005, d:0 },
+    octave:    { l:'八度（0＝和弦根音 C3–B3）', min:-2, max:1, step:1, d:-1 },
+    detune:    { l:'兩聲部錯開（音分，越大越「嗡嗡」地起伏）', min:0, max:60, step:0.5, d:10 },
+    cutoff:    { l:'濾波（Hz）', min:60, max:6000, log:true, d:400 },
+    flutter:   { l:'電流抖動（深度）', min:0, max:0.6, step:0.01, d:0 },
+    flutterRate:{ l:'電流抖動（Hz）', min:1, max:30, step:0.5, d:8 },
+    swell:     { l:'揮的時候被甩大', min:0, max:2, step:0.01, d:0.6 },
+    flash:     { l:'劈的時候閃一下', min:0, max:2, step:0.01, d:0.8 },
+    fadeOut:   { l:'放下後淡出（秒）', min:0.1, max:5, step:0.05, d:1.5 },
+    spin:      { l:'轉圈時「嗡～嗡～」起伏（每轉一圈一次）', min:0, max:1, step:0.01, d:0 },
+    spinPitch: { l:'轉圈時音高起伏（音分，像劍掠過耳邊）', min:0, max:100, step:1, d:0 },
+    spinBow:   { l:'轉圈時旋律也跟著起伏', min:0, max:1, step:0.01, d:0 },
   },
   master: {
     bendRange: { l:'往前推滑音範圍（半音）', min:0, max:12, step:1, d:2 },
@@ -310,6 +338,30 @@ const BUILTIN = {
     master:{ bendRange:2, bendDown:1, reverbMix:0.5, reverbSize:4, delayMix:0 },
   },
 };
+// 光劍系列：劈用「核心」、嗡嗡聲跟著揮的波形，劈、揮、嗡嗡聲是同一把劍的聲音
+Object.assign(BUILTIN, {
+  '光劍：經典': {
+    desc:'溫暖的嗡嗡聲，揮起來咻地變大變亮；劈是和弦從劍身裡爆出來',
+    strike:{ model:'核心', octave:0, noise:0.25, noiseDecay:0.03, cutoff:1600, q:2, envAmt:3, attack:0.002, decay:2.6, sustain:0, release:0.6, strum:10, cutPrev:true, velStrum:0.7, velTail:0.6, gain:0.8 },
+    bow:{ timbre:'波形', wave:'sawtooth', wave2:'sawtooth', mix:0.5, detune:14, oscLevel:1, breath:0, octave:-1, cutoff:500, q:3, bright:4, vertSharp:0.6, vertMix:0, exprCurve:1.4, attack:0.03, release:0.25, glide:0.08, vibDepth:0, whoosh:0.7, whooshQ:10, kick:0.6, carry:0.7, gain:0.6 },
+    hum:{ level:0.16, octave:-1, detune:10, cutoff:380, flutter:0.08, flutterRate:7, swell:0.7, flash:0.8, fadeOut:1.5, spin:0.8, spinPitch:30, spinBow:0.5 },
+    master:{ bendRange:2, bendDown:1, reverbMix:0.25, reverbSize:2, delayMix:0 },
+  },
+  '光劍：黑暗面': {
+    desc:'粗、低沉、帶電流抖動的嗡嗡聲；劈像放電爆開',
+    strike:{ model:'核心', octave:0, noise:0.45, noiseDecay:0.05, cutoff:1200, q:4, envAmt:3.5, attack:0.002, decay:1.8, sustain:0, release:0.4, strum:6, cutPrev:true, velStrum:0.8, velTail:0.5, gain:0.8 },
+    bow:{ timbre:'波形', wave:'square', wave2:'sawtooth', mix:0.6, detune:26, oscLevel:1, breath:0.05, octave:-1, cutoff:350, q:5, bright:4.5, vertSharp:0.8, vertMix:0.2, exprCurve:1.5, attack:0.02, release:0.2, glide:0.1, vibDepth:0, whoosh:0.9, whooshQ:6, kick:0.8, carry:0.6, gain:0.55 },
+    hum:{ level:0.2, octave:-1, detune:28, cutoff:260, flutter:0.25, flutterRate:11, swell:0.9, flash:1.2, fadeOut:1.2, spin:1, spinPitch:45, spinBow:0.6 },
+    master:{ bendRange:2, bendDown:1, reverbMix:0.2, reverbSize:1.6, delayMix:0 },
+  },
+  '光劍：水晶': {
+    desc:'清亮、像玻璃，咻聲像吹口哨；和弦的尾音很長，換和弦時舊的繼續響',
+    strike:{ model:'核心', octave:0, noise:0.02, noiseDecay:0.01, cutoff:5000, q:1, envAmt:1.5, attack:0.002, decay:5, sustain:0, release:2, strum:25, cutPrev:false, velStrum:0.6, velTail:0.6, gain:0.8 },
+    bow:{ timbre:'波形', wave:'sine', wave2:'triangle', mix:0.5, detune:6, oscLevel:1, breath:0, octave:0, cutoff:2500, q:1, bright:1.5, vertSharp:0.4, vertMix:0.1, exprCurve:1.3, attack:0.05, release:0.5, glide:0.08, vibDepth:0, whoosh:0.5, whooshQ:22, kick:0.5, carry:0.8, gain:0.6 },
+    hum:{ level:0.12, octave:0, detune:6, cutoff:1500, flutter:0.03, flutterRate:5, swell:0.5, flash:0.6, fadeOut:2, spin:0.6, spinPitch:15, spinBow:0.4 },
+    master:{ bendRange:2, bendDown:1, reverbMix:0.5, reverbSize:4.5, delayTime:0.3, delayFb:0.3, delayMix:0.15 },
+  },
+});
 BUILTIN['金屬劍鳴'].desc = '劈像金屬撞擊、帶長長的鳴響；揮是粗獷的鋸齒波';
 BUILTIN['弓弦'].desc = '揮像拉小提琴，劈像撥弦';
 BUILTIN['玻璃'].desc = '劈像敲玻璃杯，揮是乾淨的長音，帶迴聲';
@@ -383,6 +435,7 @@ function setParam(sec, k, v) {
   clearTimeout(saveTimer); saveTimer = setTimeout(() => localStorage.setItem(LS_CUR, JSON.stringify(P)), 300);
   if (!ac) return;
   if (sec === 'bow') applyBowLive();
+  if (sec === 'bow' || sec === 'hum') applyHumLive();
   if (sec === 'master') applyMaster(k);
 }
 function refreshPresetList(sel) {
@@ -394,7 +447,7 @@ function refreshPresetList(sel) {
 }
 function loadPreset(over) {
   P = merged(over); syncUI(); localStorage.setItem(LS_CUR, JSON.stringify(P));
-  if (ac) { applyBowLive(); for (const k in SCHEMA.master) applyMaster(k); }
+  if (ac) { applyBowLive(); applyHumLive(); for (const k in SCHEMA.master) applyMaster(k); }
 }
 
 // ------------------------------------------------------------ 音訊引擎
@@ -403,7 +456,9 @@ const strikeVoices = [];
 let bowV = null;
 // ch2：CC11 音量、CC1 亮度、CC71 橫揮(0)／直揮(127) 音色、CC5 換格滑音倍率（64＝音色原本的滑音時間）、
 // CC77 揮的成分（127＝揮到底，Pitch Bend 只剩「揮的時候顫音上限」內的小幅顫音）
-const cc = { 1: { 1: 0, 11: 0 }, 2: { 1: 0, 5: 64, 11: 0, 71: 0, 77: 0 } };
+// ch4 CC11：127＝劍在手上；CC20：旋轉深度（0＝沒在轉）；CC21：每秒轉幾圈 × 16
+const cc = { 1: { 1: 0, 11: 0 }, 2: { 1: 0, 5: 64, 11: 0, 71: 0, 77: 0 }, 4: { 11: 0, 20: 0, 21: 16 } };
+let humV = null, humNote = -1, lastStrike = null;
 const rawBend = { 1: 0, 2: 0, 3: 0 };
 let bendOn = localStorage.getItem('musicsword.synth.bendOn') !== '0';   // 滑音／顫音開關
 const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
@@ -425,11 +480,25 @@ function startAudio() {
   fx.pre.connect(fx.conv).connect(fx.revG).connect(fx.master); // 殘響
   fx.delay = ac.createDelay(2); fx.dFb = ac.createGain(); fx.dG = ac.createGain();
   fx.pre.connect(fx.delay); fx.delay.connect(fx.dFb).connect(fx.delay); fx.delay.connect(fx.dG).connect(fx.master);
-  bus.strike = ac.createGain(); bus.bow = ac.createGain();
-  bus.strike.connect(fx.pre); bus.bow.connect(fx.pre);
+  bus.strike = ac.createGain(); bus.bow = ac.createGain(); bus.hum = ac.createGain();
+  bus.strike.connect(fx.pre); bus.bow.connect(fx.pre); bus.hum.connect(fx.pre);
   for (const ch of [1, 2, 3]) { bend[ch] = ac.createConstantSource(); bend[ch].offset.value = 0; bend[ch].start(); }
   lfo = ac.createOscillator(); lfo.start();
+  // 旋轉：一個跟著轉速走的 LFO（一圈一次），分別推動嗡嗡聲的音量、亮度、音高，以及旋律的音量
+  spin.lfo = ac.createOscillator(); spin.lfo.frequency.value = 2;
+  for (const k of ['amp', 'filt', 'pitch', 'bow']) { spin[k] = ac.createGain(); spin[k].gain.value = 0; spin.lfo.connect(spin[k]); }
+  spin.lfo.start();
   for (const k in SCHEMA.master) applyMaster(k);
+}
+const spin = {};
+function spinApply(t) {
+  if (!spin.lfo) return;
+  const k = cc[4][20] / 127, p = P.hum, tc = 0.06;
+  spin.lfo.frequency.setTargetAtTime(Math.max(0.5, cc[4][21] / 16), t, 0.05);
+  spin.amp.gain.setTargetAtTime(0.8 * p.spin * k * (1 + p.swell * 2 * humSwingAmt()), t, tc);   // 繞著 swing 的音量上下起伏
+  spin.filt.gain.setTargetAtTime(1500 * p.spin * k, t, tc);
+  spin.pitch.gain.setTargetAtTime(p.spinPitch * k, t, tc);
+  spin.bow.gain.setTargetAtTime(0.8 * p.spinBow * k, t, tc);
 }
 
 let revTimer = 0;
@@ -510,7 +579,16 @@ function strikeOn(note, vel, ch = 1, t0 = 0) {
   filt.connect(out).connect(bus.strike);
 
   const oscs = [];
-  if (!MODES[p.model]) {
+  if (p.model === '核心') {
+    // 跟「揮」同一組波形，只是用劈的濾波包絡：劈和揮聽起來是同一個樂器
+    const b = P.bow, cv = { o1: ac.createOscillator(), o2: ac.createOscillator(), timbre: null };
+    cv.o1.type = b.wave; cv.o2.type = b.wave2; setBowWaves(cv, b);
+    const m = TIMBRES[b.timbre] ? 0.5 : b.mix;
+    for (const [o, d, g] of [[cv.o1, -b.detune / 2, 1 - m], [cv.o2, b.detune / 2, m]]) {
+      o.frequency.value = f; o.detune.value = d;
+      const og = ac.createGain(); og.gain.value = g; o.connect(og).connect(filt); oscs.push(o);
+    }
+  } else if (!MODES[p.model]) {
     const car = ac.createOscillator(); car.type = p.wave; car.frequency.value = f;
     const mod = ac.createOscillator(); mod.frequency.value = f * p.fmRatio;
     const mg = ac.createGain(); mg.gain.setValueAtTime(f * p.fmIndex, t); mg.gain.setTargetAtTime(0, t, p.fmDecay / 3);
@@ -565,7 +643,8 @@ function bowOn(note) {
     const gl = p.glide * cc[2][5] / 64;   // TD 依揮的速度送 CC5：揮越快滑越快
     for (const o of [bowV.o1, bowV.o2]) gl > 0 ? o.frequency.setTargetAtTime(f, t, gl / 3) : o.frequency.setValueAtTime(f, t);
     bowV.bp.frequency.setTargetAtTime(f * 2, t, Math.max(0.005, gl / 3));
-    bowV.note = note; return;
+    bowV.wb1.frequency.setTargetAtTime(f, t, Math.max(0.005, gl / 3)); bowV.wb2.frequency.setTargetAtTime(f * 2, t, Math.max(0.005, gl / 3));
+    bowV.note = note; bowWhoosh(t); return;
   }
   const o1 = ac.createOscillator(), o2 = ac.createOscillator();
   o1.type = p.wave; o2.type = p.wave2; o1.frequency.value = o2.frequency.value = f;
@@ -580,30 +659,38 @@ function bowOn(note) {
   const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 3; bp.frequency.value = f * 2;
   const ng = ac.createGain(); ng.gain.value = p.breath * 2.5;
   ns.connect(bp).connect(ng).connect(filt);
-  const amp = ac.createGain(), expr = ac.createGain();
-  expr.gain.value = exprGain(cc[2][11]);
+  const amp = ac.createGain(), kick = ac.createGain(), expr = ac.createGain();
+  const carried = carryLevel() > 0.02;   // 劈的尾音還在：旋律接著長出來，不從零開始
+  expr.gain.value = bowExpr();
   const peaks = BODIES['無'].map(() => { const b = ac.createBiquadFilter(); b.type = 'peaking'; b.gain.value = 0; return b; });
   let node = filt; for (const b of peaks) node = node.connect(b);
-  node.connect(amp).connect(expr).connect(bus.bow);
-  amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(1, t + p.attack);
-  if (p.chiff > 0) {   // 起音瞬間的一小段噪音：長笛的吐音、提琴的弓擦
+  node.connect(amp).connect(kick).connect(expr).connect(bus.bow);
+  spin.bow.connect(kick.gain);   // 轉圈時旋律跟著起伏
+  amp.gain.setValueAtTime(0, t); amp.gain.linearRampToValueAtTime(1, t + (carried ? Math.min(p.attack, 0.02) : p.attack));
+  // 咻聲：兩段很窄的噪音，一段在旋律音上、一段高八度，揮越快越大、越亮（跟著 Pitch Bend 走）
+  const wn = ac.createBufferSource(); wn.buffer = noiseBuf; wn.loop = true;
+  const wb1 = ac.createBiquadFilter(), wb2 = ac.createBiquadFilter(), wg1 = ac.createGain(), wg2 = ac.createGain();
+  for (const [b, fr] of [[wb1, f], [wb2, f * 2]]) { b.type = 'bandpass'; b.Q.value = p.whooshQ; b.frequency.value = fr; bend[2].connect(b.detune); }
+  wg1.gain.value = wg2.gain.value = 0;
+  wn.connect(wb1).connect(wg1).connect(amp); wn.connect(wb2).connect(wg2).connect(amp);
+  if (p.chiff > 0 && !carried) {   // 起音瞬間的一小段噪音：長笛的吐音、提琴的弓擦
     const cs = ac.createBufferSource(); cs.buffer = noiseBuf;
     const cb = ac.createBiquadFilter(); cb.type = 'bandpass'; cb.Q.value = 1.5; cb.frequency.value = Math.min(9000, f * 3);
     const cg = ac.createGain(); cg.gain.setValueAtTime(p.chiff * 1.2, t); cg.gain.setTargetAtTime(0, t + 0.01, 0.035);
     cs.connect(cb).connect(cg).connect(expr); cs.start(t, Math.random() * 1.5); cs.stop(t + 0.3);
   }
-  o1.start(t); o2.start(t); ns.start(t, Math.random() * 1.5);
-  bowV = { note, o1, o2, g1, g2, filt, peaks, vib, ns, bp, ng, amp, expr, released: false };
-  const v = bowV;
-  o1.onended = () => { try { bend[2].disconnect(o1.detune); bend[2].disconnect(o2.detune); lfo.disconnect(vib); } catch (e) {} expr.disconnect(); };
-  applyBowLive();
+  o1.start(t); o2.start(t); ns.start(t, Math.random() * 1.5); wn.start(t, Math.random() * 1.5);
+  bowV = { note, o1, o2, g1, g2, filt, peaks, vib, ns, bp, ng, amp, kick, expr, wn, wb1, wb2, wg1, wg2, released: false };
+  o1.onended = () => { try { bend[2].disconnect(o1.detune); bend[2].disconnect(o2.detune); bend[2].disconnect(wb1.detune); bend[2].disconnect(wb2.detune); lfo.disconnect(vib); spin.bow.disconnect(kick.gain); } catch (e) {} expr.disconnect(); };
+  applyBowLive(); humSwing(t);
 }
 function bowRelease(v, rel) {
   if (!v || v.released) return; v.released = true;
   const t = ac.currentTime; rel = rel ?? P.bow.release;
   hold(v.amp.gain, t); v.amp.gain.setTargetAtTime(0, t, rel / 4);
-  const end = t + rel * 1.5 + 0.05; v.o1.stop(end); v.o2.stop(end); v.ns.stop(end);
+  const end = t + rel * 1.5 + 0.05; v.o1.stop(end); v.o2.stop(end); v.ns.stop(end); v.wn.stop(end);
   if (bowV === v) bowV = null;
+  humSwing(t);
 }
 function applyBowLive() {
   const p = P.bow, t = ac.currentTime;
@@ -623,15 +710,87 @@ function applyBowLive() {
   v.filt.frequency.setTargetAtTime(bowCutoff(), t, 0.02);
   const f = mtof(v.note + 12 * p.octave);
   v.o1.frequency.setTargetAtTime(f, t, 0.02); v.o2.frequency.setTargetAtTime(f, t, 0.02);
+  v.wb1.Q.setTargetAtTime(p.whooshQ, t, 0.02); v.wb2.Q.setTargetAtTime(p.whooshQ, t, 0.02);
+  v.wb1.frequency.setTargetAtTime(f, t, 0.02); v.wb2.frequency.setTargetAtTime(f * 2, t, 0.02);
+  bowWhoosh(t);
+}
+// 咻聲大小：窄頻噪音的音量跟頻寬（f／Q）的平方根成正比，先除掉，不同音高、不同音準聽起來一樣大
+function bowWhoosh(t) {
+  const v = bowV; if (!v) return;
+  const p = P.bow, s = cc[2][11] / 127, f = mtof(v.note + 12 * p.octave);
+  v.wg1.gain.setTargetAtTime(p.whoosh * 2 * Math.sqrt(p.whooshQ * 1000 / f) * s, t, 0.02);
+  v.wg2.gain.setTargetAtTime(p.whoosh * 1.4 * Math.sqrt(p.whooshQ * 500 / f) * s * s, t, 0.02);
+}
+// 劈完的尾音：旋律的音量最少跟著它，隨和弦的衰減一起變小
+function carryLevel() {
+  if (!lastStrike || !ac) return 0;
+  const k = P.bow.carry * lastStrike.vel / 127 * Math.exp(-(ac.currentTime - lastStrike.t) / Math.max(0.05, lastStrike.decay / 3));
+  return k * 0.8;
+}
+function bowExpr() { return Math.max(exprGain(cc[2][11]), carryLevel()); }
+
+// ------------------------------------------------------------ 嗡嗡聲（ch4）：劍身，用揮的波形
+function humEnsure() {
+  if (!ac || humV || humNote < 0 || P.hum.level <= 0) return;
+  const t = ac.currentTime;
+  const o1 = ac.createOscillator(), o2 = ac.createOscillator(), g1 = ac.createGain(), g2 = ac.createGain();
+  const filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.Q.value = 1;
+  const flash = ac.createGain(), held = ac.createGain(), swing = ac.createGain(), lvl = ac.createGain();
+  held.gain.value = cc[4][11] / 127; swing.gain.value = 1; lvl.gain.value = 0;
+  o1.connect(g1).connect(filt); o2.connect(g2).connect(filt);
+  filt.connect(flash).connect(held).connect(swing).connect(lvl).connect(bus.hum);
+  const fl = ac.createOscillator(), flg = ac.createGain(); flg.gain.value = 0; fl.connect(flg).connect(swing.gain);   // 電流抖動
+  spin.amp.connect(swing.gain); spin.filt.connect(filt.detune); spin.pitch.connect(o1.detune); spin.pitch.connect(o2.detune);
+  o1.start(t); o2.start(t); fl.start(t);
+  humV = { o1, o2, g1, g2, filt, flash, held, swing, lvl, fl, flg, timbre: null };
+  applyHumLive();
+}
+function humSwingAmt() { return bowV && !bowV.released ? exprGain(cc[2][11]) : 0; }
+function humCutoff() { return Math.min(16000, P.hum.cutoff * Math.pow(2, P.hum.swell * 2.5 * humSwingAmt())); }
+function applyHumLive() {
+  if (!ac) return;
+  humEnsure();
+  const v = humV; if (!v) return;
+  const p = P.hum, b = P.bow, t = ac.currentTime, f = mtof(humNote + 12 * p.octave);
+  setBowWaves(v, b);
+  const m = TIMBRES[b.timbre] ? 0.5 : b.mix;
+  v.g1.gain.setTargetAtTime(1 - m, t, 0.02); v.g2.gain.setTargetAtTime(m, t, 0.02);
+  for (const [o, d] of [[v.o1, -p.detune / 2], [v.o2, p.detune / 2]]) { o.frequency.setTargetAtTime(f, t, 0.12); o.detune.setTargetAtTime(d, t, 0.02); }
+  v.lvl.gain.setTargetAtTime(p.level, t, 0.05);
+  v.fl.frequency.setTargetAtTime(p.flutterRate, t, 0.02); v.flg.gain.setTargetAtTime(p.flutter, t, 0.02);
+  humSwing(t);
+}
+function humSwing(t) {
+  const v = humV; if (!v) return;
+  v.swing.gain.setTargetAtTime(1 + P.hum.swell * 2 * humSwingAmt(), t, 0.03);
+  v.filt.frequency.setTargetAtTime(humCutoff(), t, 0.03);
+  if (cc[4][20] > 0) spinApply(t);
+}
+// 劈：和弦從劍身爆出來，旋律（如果正在揮）也跟著被打亮
+function strikeAccent(vel, t) {
+  const tail = (1 - P.strike.velTail) + P.strike.velTail * 2 * vel / 127;
+  lastStrike = { t, vel, decay: P.strike.decay * tail };
+  const k = P.hum.flash * vel / 127, tc = Math.max(0.05, lastStrike.decay / 6);
+  if (humV && k > 0) {
+    hold(humV.flash.gain, t); humV.flash.gain.setValueAtTime(1 + 3 * k, t); humV.flash.gain.setTargetAtTime(1, t + 0.01, tc);
+    hold(humV.filt.detune, t); humV.filt.detune.setValueAtTime(1800 * k, t); humV.filt.detune.setTargetAtTime(0, t + 0.01, tc);
+  }
+  const kb = P.bow.kick * vel / 127;
+  if (bowV && !bowV.released && kb > 0) {
+    hold(bowV.kick.gain, t); bowV.kick.gain.setValueAtTime(1 + 1.5 * kb, t); bowV.kick.gain.setTargetAtTime(1, t + 0.01, 0.12);
+    hold(bowV.filt.detune, t); bowV.filt.detune.setValueAtTime(2400 * kb, t); bowV.filt.detune.setTargetAtTime(0, t + 0.01, 0.15);
+  }
 }
 
 function allOff(ch) {
   if (ch === 1 || ch === 3) for (const v of strikeVoices) if (v.ch === ch) strikeRelease(v, ac.currentTime, 0.05, true);
   if (ch === 2) bowRelease(bowV, 0.08);
+  if (ch === 4) { cc[4][20] = 0; spinApply(ac.currentTime); }
+  if (ch === 4 && humV) { cc[4][11] = 0; humV.held.gain.setTargetAtTime(0, ac.currentTime, 0.05); }
 }
 
 // ------------------------------------------------------------ MIDI
-let midiCount = 0, lastChordOn = -1e9, chordIdx = 0;
+let midiCount = 0, lastChordOn = -1e9, chordIdx = 0, spinOnLog = false;
 const logLines = [];
 function log(s) {
   const d = new Date(), ts = d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
@@ -642,7 +801,7 @@ function onMidi(data) {
   midiCount++;
   const [st, d1, d2] = data, type = st & 0xF0, ch = (st & 15) + 1;
   const isOn = type === 0x90 && d2 > 0, isOff = type === 0x80 || (type === 0x90 && d2 === 0);
-  if (isOn) log(`ch${ch} Note On  ${nname(d1)} 力道 ${d2}`);
+  if (isOn && ch !== 4) log(`ch${ch} Note On  ${nname(d1)} 力道 ${d2}`);
   else if (isOff) { if (ch === 2) log(`ch${ch} Note Off ${nname(d1)}`); }
   else if (type === 0xB0 && (d1 === 123 || d1 === 120)) log(`ch${ch} 全部停止（CC${d1}）`);
   if (type === 0xB0 && cc[ch] && d1 in cc[ch]) cc[ch][d1] = d2;
@@ -654,7 +813,7 @@ function onMidi(data) {
     if (isOn) {
       const now = performance.now();
       if (now - lastChordOn > 8) {
-        chordIdx = 0;
+        chordIdx = 0; strikeAccent(d2, t);
         if (P.strike.cutPrev) for (const v of strikeVoices) if (v.ch === 1) strikeRelease(v, t, 0.06, true);
       } else chordIdx++;
       lastChordOn = now;
@@ -667,9 +826,16 @@ function onMidi(data) {
   } else if (ch === 2) {
     if (isOn) bowOn(d1);
     else if (isOff && bowV && bowV.note === d1) bowRelease(bowV);
-    else if (type === 0xB0 && d1 === 11 && bowV) bowV.expr.gain.setTargetAtTime(exprGain(d2), t, 0.015);
+    else if (type === 0xB0 && d1 === 11 && bowV) { bowV.expr.gain.setTargetAtTime(bowExpr(), t, 0.015); bowWhoosh(t); humSwing(t); }
     else if (type === 0xB0 && d1 === 1 && bowV) bowV.filt.frequency.setTargetAtTime(bowCutoff(), t, 0.015);
     else if (type === 0xB0 && d1 === 71 && bowV) { bowV.filt.frequency.setTargetAtTime(bowCutoff(), t, 0.03); setBowMix(bowV, t, 0.03); }
+  } else if (ch === 4) {   // 嗡嗡聲：Note＝根音（單聲部，滑過去），CC11＝劍在不在手上
+    if (isOn) { humNote = d1; humV ? applyHumLive() : humEnsure(); }
+    else if (type === 0xB0 && d1 === 11 && humV) humV.held.gain.setTargetAtTime(d2 / 127, t, d2 > 0 ? 0.08 : P.hum.fadeOut / 4);
+    else if (type === 0xB0 && (d1 === 20 || d1 === 21)) {   // 旋轉
+      if (d1 === 20 && (d2 > 0) !== spinOnLog) { spinOnLog = d2 > 0; log(spinOnLog ? 'ch4 旋轉開始' : 'ch4 旋轉結束'); }
+      spinApply(t);
+    }
   }
   if (type === 0xB0 && (d1 === 123 || d1 === 120)) allOff(ch);
   if (type === 0xE0 && bend[ch]) { rawBend[ch] = ((d2 << 7) | d1) - 8192; applyBend(ch, t); }
@@ -711,13 +877,16 @@ function updateStatus() {
 
 // ------------------------------------------------------------ 試聽
 const fake = (...d) => onMidi(d);
+function fakeHold() { if (!tdState) { fake(0x93, 48, 64); fake(0xB3, 11, 127); } }
 function testStrike() {
+  fakeHold();
   const notes = (tdState && tdState.chordNotes) || [36, 48, 52, 55];   // 沒接 TD 時用 C 和弦
   for (const n of notes) fake(0x90, n, 100);
   setTimeout(() => { for (const n of notes) fake(0x80, n, 0); }, 120);
 }
 function testThrust() {   // 模擬往前推一下：旋律出聲、往上滑，推完一起收掉（spec.md 第 2 節）
   if (bowTest) return;
+  fakeHold();
   fake(0xB1, 71, 0); fake(0xB1, 11, 70); fake(0xB1, 1, 70); fake(0x91, 72, 90); const t0 = performance.now();
   const iv = setInterval(() => {
     const t = performance.now() - t0, v = t < 150 ? t / 150 : t < 400 ? 1 - (t - 150) / 250 : 0;
@@ -729,6 +898,7 @@ function testThrust() {   // 模擬往前推一下：旋律出聲、往上滑，
 let bowTest = null;
 function bowDown() {
   if (bowTest) return;
+  fakeHold();
   fake(0xB1, 11, 90); fake(0xB1, 1, 90); fake(0x91, 72, 90);
   const t0 = performance.now();
   bowTest = setInterval(() => { const c = Math.round(80 + 30 * Math.sin((performance.now() - t0) / 300)); fake(0xB1, 11, c); fake(0xB1, 1, c); }, 30);
@@ -743,15 +913,40 @@ function bowUp() {
   }, 20);
 }
 
+// 模擬轉圈：旋律鎖在一個音，每秒約 2 圈，嗡嗡聲「嗡～嗡～」起伏；放開就收掉
+let spinTest = null;
+function spinDown() {
+  if (spinTest || bowTest) return;
+  fakeHold();
+  fake(0xB1, 71, 0); fake(0xB1, 11, 100); fake(0xB1, 1, 100); fake(0x91, 72, 90);
+  fake(0xB3, 21, 32); fake(0xB3, 20, 100);
+  spinTest = true;
+}
+function spinUp() {
+  if (!spinTest) return; spinTest = null;
+  fake(0xB3, 20, 0);
+  const t0 = performance.now();
+  const iv = setInterval(() => {
+    const k = Math.min(1, (performance.now() - t0) / 300), c = Math.round(100 * (1 - k));
+    fake(0xB1, 11, c); fake(0xB1, 1, c);
+    if (k >= 1) { clearInterval(iv); fake(0x81, 72, 0); }
+  }, 20);
+}
+
 // ------------------------------------------------------------ 和弦面板（經 midi_bridge 的 http://127.0.0.1:9003 跟 TD 溝通）
 const BRIDGE = 'http://127.0.0.1:9003', LS_CFG = 'musicsword.synth.cfg';
-let tdState = null, tdCfg = Object.assign({ mode: 'public', prog: [0, 4, 5, 3] }, JSON.parse(localStorage.getItem(LS_CFG) || '{}'));
+let tdState = null, tdCfg = Object.assign({ mode: 'public', prog: [0, 4, 5, 3], style: 'bow' }, JSON.parse(localStorage.getItem(LS_CFG) || '{}'));
+const STYLE_HINT = {
+  glide: '連續：仰角換格就滑過去，聲音一直跟著手走（光劍式）。',
+  bow: '揮一下一音：揮的方向一反轉就重新起一個音，音高是起音那一刻的仰角，揮的途中不會變。往同一個方向一直轉就是同一個音。',
+  hold: '按住一音：按下按鈕起音、放開收音，按住不動也有聲音，揮動讓它更大更亮。按鈕不再換和弦，兩種模式都用手腕側傾選和弦；換調、重來請用上面的按鈕。',
+};
 let lastCfgSend = 0, progLabelsKey = null;
 const $ = id => document.getElementById(id);
 function sendCfg() {
   lastCfgSend = performance.now();
   localStorage.setItem(LS_CFG, JSON.stringify(tdCfg));
-  fetch(`${BRIDGE}/cfg?mode=${tdCfg.mode}&prog=${tdCfg.prog.join(',')}`).catch(() => {});
+  fetch(`${BRIDGE}/cfg?mode=${tdCfg.mode}&prog=${tdCfg.prog.join(',')}&style=${tdCfg.style}`).catch(() => {});
 }
 function buildProgSel(labels) {
   const box = $('progSel'); box.innerHTML = '';
@@ -768,12 +963,19 @@ function buildProgSel(labels) {
   }
 }
 function setMode(m) { tdCfg.mode = m; sendCfg(); renderMode(); }
+function setStyle(st) { tdCfg.style = st; sendCfg(); renderMode(); }
 function renderMode() {
+  const byRoll = tdCfg.mode === 'perform' || tdCfg.style === 'hold';   // 按住一音：按鈕給旋律用，和弦改用側傾選
   $('mPublic').classList.toggle('on', tdCfg.mode === 'public');
   $('mPerform').classList.toggle('on', tdCfg.mode === 'perform');
-  $('progBox').style.display = $('progChips').style.display = $('chNextBox').style.display = tdCfg.mode === 'public' ? '' : 'none';
-  $('slotBox').style.display = tdCfg.mode === 'perform' ? '' : 'none';
+  $('sGlide').classList.toggle('on', tdCfg.style === 'glide');
+  $('sBow').classList.toggle('on', tdCfg.style === 'bow');
+  $('sHold').classList.toggle('on', tdCfg.style === 'hold');
+  $('styleHint').textContent = STYLE_HINT[tdCfg.style] || '';
+  $('progBox').style.display = $('progChips').style.display = $('chNextBox').style.display = byRoll ? 'none' : '';
+  $('slotBox').style.display = byRoll ? '' : 'none';
 }
+function renderKey(k) { for (let i = 0; i < 3; i++) $('k' + i).classList.toggle('on', i === k); }
 const chips = (el, names, on) => { el.innerHTML = names.map((n, i) => `<span class="${i === on ? 'on' : ''}">${n}</span>`).join(''); };
 async function pollTd() {
   try {
@@ -786,20 +988,26 @@ async function pollTd() {
     chips($('progChips'), s.progNames, s.pi);
     chips($('slotChips'), s.slots, s.slot);
     if (progLabelsKey !== s.key) { progLabelsKey = s.key; buildProgSel(s.diatonic); }
-    if ((s.mode !== tdCfg.mode || s.prog.join() !== tdCfg.prog.join()) && performance.now() - lastCfgSend > 1000) sendCfg();   // TD 重新載入後補送
+    renderKey(s.key);
+    if ((s.mode !== tdCfg.mode || s.prog.join() !== tdCfg.prog.join() || (s.style && s.style !== tdCfg.style)) && performance.now() - lastCfgSend > 1000) sendCfg();   // TD 重新載入後補送
   } catch (e) {
     $('tdLink').textContent = '連不到 midi_bridge（127.0.0.1:9003）：bridge 有開嗎？';
   }
 }
 $('mPublic').onclick = () => setMode('public');
 $('mPerform').onclick = () => setMode('perform');
+$('sGlide').onclick = () => setStyle('glide');
+$('sBow').onclick = () => setStyle('bow');
+$('sHold').onclick = () => setStyle('hold');
+for (let i = 0; i < 3; i++) $('k' + i).onclick = () => fetch(`${BRIDGE}/cfg?key=${i}`).catch(() => {});
+$('resetAll').onclick = () => fetch(`${BRIDGE}/cfg?reset=1`).catch(() => {});
 renderMode(); buildProgSel([['I','I'],['ii','ii'],['iii','iii'],['IV','IV'],['V','V'],['vi','vi'],['vii°','vii°']]);
 setInterval(pollTd, 100);
 
 // ------------------------------------------------------------ 啟動
 buildUI(); syncUI(); refreshPresetList();
 document.getElementById('start').onclick = e => {
-  if (!ac) { startAudio(); makeReverb(); applyBowLive(); }
+  if (!ac) { startAudio(); makeReverb(); applyBowLive(); applyHumLive(); }
   ac.resume(); e.target.textContent = '音訊運作中'; e.target.classList.remove('primary'); updateStatus();
 };
 document.getElementById('midiIn').onchange = e => { const i = midiAccess.inputs.get(e.target.value); if (i) useInput(i); };
@@ -843,13 +1051,16 @@ renderBend();
 document.getElementById('tThrust').onclick = testThrust;
 const tb = document.getElementById('tBow');
 tb.onpointerdown = bowDown; tb.onpointerup = tb.onpointerleave = bowUp;
-document.getElementById('panic').onclick = () => { if (ac) { allOff(1); allOff(2); } };
+const ts = document.getElementById('tSpin');
+ts.onpointerdown = spinDown; ts.onpointerup = ts.onpointerleave = spinUp;
+document.getElementById('panic').onclick = () => { if (ac) { allOff(1); allOff(2); allOff(4); } };
 
 setInterval(() => {
   document.getElementById('rate').textContent = midiCount; midiCount = 0;
 }, 1000);
 setInterval(() => {
   document.getElementById('bowNote').textContent = bowV ? nname(bowV.note) : '—';
+  document.getElementById('humInfo').textContent = P.hum.level <= 0 ? '關（音量 0）' : humNote < 0 ? '—' : nname(humNote + 12 * P.hum.octave) + (cc[4][11] > 0 ? '　拿著' : '　放下');
   document.getElementById('strikeCount').textContent = strikeVoices.length;   // 還在響的（含尾音），播完才移除
 }, 100);
 

@@ -11,6 +11,7 @@
 （瀏覽器不能送 UDP）：
     GET /state                         → {"age": 距離 TD 上次回報幾毫秒, "state": TD 送來的 json}
     GET /cfg?mode=public&prog=0,4,5,3  → 轉成 OSC /cfg <名稱> <值> 送到 TD 的 :9000
+                                         （也接受 key=0–2、style=glide|bow|hold、reset=1）
 
 用法：
     py bridge\\midi_bridge.py              # 預設埠名 Sword、UDP 9002
@@ -171,7 +172,7 @@ def start_http(port: int, td_port: int) -> None:
                 body = '{"age":%d,"state":%s}' % (age, STATE["json"] or "null")
             elif u.path == "/cfg":
                 q = parse_qs(u.query)
-                for k in ("mode", "prog", "key"):
+                for k in ("mode", "prog", "key", "style", "reset"):
                     if k in q:
                         to_td.sendto(osc_message("/cfg", k, q[k][0]), ("127.0.0.1", td_port))
                 body = json.dumps({"ok": True})
